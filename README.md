@@ -2,6 +2,8 @@
 
 Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)** respondiendo preguntas con base en las **diapositivas de la materia**. Está construido con [BESSER Agentic Framework (BAF)](https://github.com/BESSER-PEARL/BESSER-Agentic-Framework) y usa **RAG** (*Retrieval Augmented Generation*): busca los fragmentos de las diapositivas que responden la pregunta y le pide a un LLM gratuito (Groq o Gemini) que redacte la respuesta usando solo esa información. Si la respuesta no está en las diapositivas y la pregunta es del área (IA, computación), la busca en **Wikipedia** y avisa que viene de internet, con los enlaces.
 
+**Chatbot publicado:** https://tutor-sic-unal.streamlit.app
+
 | Componente | Técnica | Archivo |
 |---|---|---|
 | Lectura y limpieza de los PDF | PLN | `app/conocimiento.py` · apartados 3 y 4 del notebook |
