@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tutor SIC · Sistemas Inteligentes Computacionales</title>
+  <meta name="description" content="Chatbot de estudio de Sistemas Inteligentes Computacionales construido con BESSER Agentic Framework.">
+  <link rel="stylesheet" href="/static/estilos.css">
+  <script src="/static/marked.min.js"></script>
+  <script src="/static/purify.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="cabecera">
+      <div class="avatar" aria-hidden="true">🤖</div>
+      <div class="cabecera-texto">
+        <h1>Tutor SIC</h1>
+        <p id="estado" class="estado">conectando…</p>
+      </div>
+      <button id="reiniciar" class="boton-icono" title="Nueva conversación" aria-label="Nueva conversación">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+      </button>
+    </header>
+
+    <main id="mensajes" class="mensajes" aria-live="polite">
+      <div class="aviso">Las respuestas se basan en las diapositivas de la materia. Verifica siempre con tus apuntes.</div>
+    </main>
+
+    <div id="sugerencias" class="sugerencias">
+      <button>temas</button>
+      <button>¿Qué es un agente inteligente?</button>
+      <button>¿Cómo funciona un algoritmo genético?</button>
+      <button>Diferencia entre búsqueda informada y no informada</button>
+      <button>¿Qué es un sistema experto?</button>
+    </div>
+
+    <form id="formulario" class="entrada" autocomplete="off">
+      <textarea id="texto" rows="1" placeholder="Escribe tu pregunta…" aria-label="Mensaje"></textarea>
+      <button id="enviar" class="boton-enviar" type="submit" aria-label="Enviar" disabled>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+      </button>
+    </form>
+  </div>
+  <script src="/static/chat.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+pregunta,respuesta,usó_RAG,fuentes,tiempo_s,correccion_1a5,fidelidad_1a5,utilidad_1a5
+¿Cuál es el volumen máximo permitido para el camión en el problema de carga con algoritmo genético?,"**Respuesta:**  
+El volumen máximo permitido para el camión es **50 m³**.",True,Algoritmos Genéticos Parte 1 p.6; Algoritmos Genéticos Parte 2 p.26; Algoritmos Genéticos Parte 2 p.71; Algoritmos Genéticos Parte 2 p.72,0.72,,,
+¿Qué función cumple un prompt al interactuar con modelos de lenguaje generativo?,"**Función de un *prompt* en modelos de lenguaje generativo**
+
+- **Entrada orientadora**: El prompt es la instrucción, pregunta o solicitud que el usuario escribe en lenguaje natural.  
+- **Guía la generación**: Sirve como entrada que indica al modelo qué tipo de respuesta debe producir, proporcionando el contexto necesario.  
+- **Control del resultado**: Al diseñar el prompt se puede dirigir al modelo hacia una salida específica (por ejemplo, un estilo, un formato o un contenido concreto).  
+- **Mitigación de alucinaciones**: Un prompt bien formulado ayuda a reducir la tendencia del modelo a generar información errónea o inventada, al delimitar claramente el ámbito de la respuesta.  
+
+En resumen, el prompt actúa como el “punto de partida” que orienta al modelo de lenguaje generativo para crear una respuesta coherente y relevante según la intención del usuario.",True,Algoritmos Genéticos Parte 2 p.42; IA Generativa y LLM p.19; IA Generativa y LLM p.20; IA Generativa y LLM p.34; IA Generativa y LLM p.71,1.25,,,
+¿Qué marcador se utiliza para indicar que falta un ejemplo concreto de IA en el material?,"No dispongo de información en el contexto que indique cuál es el marcador utilizado para señalar la ausencia de un ejemplo concreto de IA. Te recomiendo revisar las diapositivas o el material del curso donde se marquen los “place‑holders” o notas de falta de contenido; suele usarse un símbolo como “TODO”, un número de página sin contenido (por ejemplo “80”), o un texto entre corchetes. Busca esas convenciones en el documento para identificar el marcador exacto.",True,IA Generativa y LLM p.27; IA Generativa y LLM p.34; IA Generativa y LLM p.42; Introducción a la Inteligencia Artificial p.48; Sistemas Expertos p.43,1.26,,,
+¿Qué caracteriza a un agente reactivo simple en el contexto de la IA?,"**Agente reactivo simple**
+
+- **Basado únicamente en la percepción actual:** toma decisiones usando solo la información que percibe en el momento, sin considerar historial ni estados internos.  
+- **Sin modelo del entorno:** no construye una representación ni predice consecuencias futuras; responde directamente a lo que observa.  
+- **Comportamiento determinista y rápido:** la acción se elige mediante una regla o tabla de correspondencia percepción → acción.  
+- **Ejemplo típico:** una aspiradora que, al detectar suciedad bajo sus sensores, enciende la succión; si no percibe suciedad, se mueve a otra zona.
+
+En resumen, un agente reactivo simple actúa de forma **reactiva**, sin memoria ni planificación, basándose exclusivamente en sus percepciones presentes.",True,IA Generativa y LLM p.106; IA Generativa y LLM p.78; IA Generativa y LLM p.80; IA Generativa y LLM p.81; IA Generativa y LLM p.98,1.11,,,
+¿Cómo se describe el estado objetivo deseado para los bidones de 8 y 6 galones usando razonamiento inverso?,"**Estado objetivo (razonamiento hacia atrás)**  
+
+- **Objetivo:** llegar al estado donde el balde de **8 galones** contiene **2 galones** y el balde de **6 galones** está **lleno** (6 galones).  
+- **Representación del estado:** **(b₈ = 2, b₆ = 6)** o simplemente **(2, 6)**.  
+- **Condiciones que describen ese estado:**  
+  - `b8 = 2` → el balde de 8 galones tiene 2 galones.  
+  - `b6 = 6` → el balde de 6 galones está lleno.  
+  - Además se cumple `b8 + b6 = 8`, ya que la suma total de agua es 8 galones (la capacidad total de los dos baldes).  
+
+Con el razonamiento inverso partimos de este objetivo y buscamos operaciones que nos lleven desde el estado inicial (0, 0) hasta (2, 6).  
+
+*(Si necesitas ver los pasos de la solución inversa, revisa la sección “Razonamiento Hacia Atrás” del tema de los baldes.)*",True,Resolución de Problemas y Búsqueda No Informada p.25; Resolución de Problemas y Búsqueda No Informada p.38; Resolución de Problemas y Búsqueda No Informada p.54; Resolución de Problemas y Búsqueda No Informada p.55; Resolución de Problemas y Búsqueda No Informada p.56,1.56,,,
+¿Por qué se aconseja emplear valores de parámetros habituales en redes neuronales en vez de una sintonía exhaustiva?,"**Razones para usar valores de parámetros habituales en vez de una sintonía exhaustiva**
+
+- **Evitar una carga de experimentación excesiva**  
+  - La literatura menciona que “las redes neuronales son difíciles de trabajar debido a toda la experimentación necesaria para optimizar parámetros como η”.  
+  - Ajustar cada parámetro (tasa de aprendizaje, momentum, regularización, etc.) consume mucho tiempo y recursos.
+
+- **Buscar una *buena* aproximación, no la óptima**  
+  - En la práctica lo que se necesita es que la red alcance un desempeño aceptable; la perfección rara vez es imprescindible.  
+  - Con valores “comúnmente aplicados” (según Murray Smith) se logra rápidamente una solución razonable.
+
+- **Reducir el riesgo de elegir valores *insanos***  
+  - Si se parte de valores estándar, la probabilidad de caer en configuraciones que hagan que el entrenamiento diverja o sea muy lento disminuye.  
+  - Sólo se deja de experimentar con el **tamaño de la capa oculta**, que es el parámetro que realmente suele requerir ajuste fino.
+
+- **Ejemplo sencillo**  
+  - En un perceptrón con función sigmoide, se elige η ≈ 0.01 (valor habitual).  
+  - Se entrenan varias épocas; si el error sigue disminuyendo, se acepta la red.  
+  - Sólo si el error se estanca se se prueba con otra cantidad de neuronas en la capa oculta.
+
+En resumen, usar valores habituales permite desarrollar modelos rápidamente, con buen rendimiento, y enfocarse en el ajuste crítico (tamaño de capa oculta) en lugar de perder tiempo en una sintonía exhaustiva.",True,Algoritmos Genéticos Parte 2 p.26; Redes Neuronales Parte 1 p.28; Redes Neuronales Parte 2 p.40; Redes Neuronales Parte 2 p.53; Redes Neuronales Parte 2 p.73,1.48,,,
+¿Cuántas particiones se utilizan en la validación cruzada descrita para entrenar la red neuronal?,"**Respuesta:**  
+
+Se utilizan **5 particiones** (5 splits) en la validación cruzada para entrenar la red neuronal.",True,Redes Neuronales Parte 1 p.73; Redes Neuronales Parte 1 p.83; Redes Neuronales Parte 2 p.18; Redes Neuronales Parte 2 p.50; Redes Neuronales Parte 2 p.84,0.7,,,
+¿Cómo se trata a un individuo no factible al calcular su aptitud en el ejemplo de GA presentado?,"En el ejemplo de Algoritmos Genéticos se considera que un cromosoma **no factible** (es decir, que viola alguna restricción) no debe recibir una buena valoración.  
+El tratamiento típico es:
+
+- **Penalización**: la función de aptitud se modifica para “castigar” al individuo.  
+- La penalización puede ser **proporcional al grado de violación** de las restricciones (cuanto más se incumple, mayor la penalización).  
+- En la práctica más sencilla –llamada *Death Penalty*– se le asigna **aptitud = 0** al individuo no factible, de modo que prácticamente nunca será elegido en la fase de selección.
+
+Así, al calcular la aptitud de un individuo que no cumple las restricciones, se le aplica una penalización (en el ejemplo más frecuente, aptitud cero) para que su probabilidad de ser seleccionado sea nula.",True,Algoritmos Genéticos Parte 1 p.24; Algoritmos Genéticos Parte 1 p.29; Algoritmos Genéticos Parte 1 p.44; Algoritmos Genéticos Parte 2 p.41; Algoritmos Genéticos Parte 2 p.55,1.62,,,
+¿Quién ganó el mundial de fútbol de 2022?,"No encontré ese tema en las diapositivas de la materia, así que prefiero no inventar una respuesta. Intenta reformular la pregunta o escribe *temas*.",False,,0.03,,,
+¿Cómo preparo un arroz con pollo?,"No encontré ese tema en las diapositivas de la materia, así que prefiero no inventar una respuesta. Intenta reformular la pregunta o escribe *temas*.",False,,0.02,,,
+¿Cuál es la capital de Australia?,"No encontré ese tema en las diapositivas de la materia, así que prefiero no inventar una respuesta. Intenta reformular la pregunta o escribe *temas*.",False,,0.02,,,

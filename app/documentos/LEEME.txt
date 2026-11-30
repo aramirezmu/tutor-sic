@@ -1,0 +1,3 @@
+Copia aquí los PDF de las diapositivas de la materia.
+Nómbralos con número y tema, por ejemplo: 01_Conceptos_Generales.pdf, 02_Agentes_Inteligentes.pdf
+El nombre del archivo (sin el número) es el "tema" que muestra el chatbot en las fuentes.

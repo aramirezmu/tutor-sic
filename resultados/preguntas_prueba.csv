@@ -1,0 +1,31 @@
+pregunta,fragmento_id,fuente,pagina
+¿Cuál es la heurística que cuenta cuántas fichas están fuera de su posición final en el puzzle de 8 piezas?,114,03_Búsqueda_Informada.pdf,12
+¿Por qué se dice que los modelos de IA de código abierto son más adaptables y económicos que los propietarios?,25,01_Introducción_a_la_Inteligencia_Artificial.pdf,38
+"¿En qué rango porcentual se recomienda aplicar el ""gap"" generacional para reemplazo parcial de la población?",281,05_Algoritmos_Genéticos_Parte_2.pdf,92
+¿Qué variantes de operadores de cruce aparecen enumeradas para los algoritmos genéticos?,250,05_Algoritmos_Genéticos_Parte_2.pdf,57
+"¿Qué tipos de codificación de variables, además del binario, se citan para usar en algoritmos genéticos?",228,05_Algoritmos_Genéticos_Parte_2.pdf,36
+¿Cuáles son algunas de las limitaciones de los métodos heurísticos respecto a garantizar una solución o su optimalidad?,142,04_Algoritmos_Genéticos_Parte_1.pdf,2
+¿Qué tres técnicas clásicas de resolución de problemas se mencionan en la sección de técnicas de IA?,104,03_Búsqueda_Informada.pdf,2
+¿Qué caso práctico en Python combina la recuperación de información con la generación de respuestas?,558,09_IA_Generativa_y_LLM.pdf,58
+¿Cómo se describe el estado objetivo deseado para los bidones de 8 y 6 galones usando razonamiento inverso?,89,02_Resolución_de_Problemas_y_Búsqueda_No_Informada.pdf,55
+¿Por qué se aconseja emplear valores de parámetros habituales en redes neuronales en vez de una sintonía exhaustiva?,432,07_Redes_Neuronales_Parte_2.pdf,73
+¿Qué principios fundamentales incluye la propuesta de la UNESCO para una IA ética?,32,01_Introducción_a_la_Inteligencia_Artificial.pdf,45
+¿Qué profesiones se listan como las más susceptibles de desaparecer por la automatización según las tendencias de 2024?,30,01_Introducción_a_la_Inteligencia_Artificial.pdf,43
+¿De qué manera se representa el espacio de estados del problema de misioneros y caníbales?,95,02_Resolución_de_Problemas_y_Búsqueda_No_Informada.pdf,61
+¿Qué probabilidades de cruce y de mutación se emplean en el ejercicio de GA con decimales para maximizar una función?,223,05_Algoritmos_Genéticos_Parte_2.pdf,30
+¿Cómo se formula la penalización que se aplica a soluciones inviables dentro de la función de calidad de un GA?,238,05_Algoritmos_Genéticos_Parte_2.pdf,45
+¿Qué función cumple un prompt al interactuar con modelos de lenguaje generativo?,517,09_IA_Generativa_y_LLM.pdf,34
+¿De qué maneras la IA puede asistir a programadores en tareas cotidianas de desarrollo?,27,01_Introducción_a_la_Inteligencia_Artificial.pdf,40
+¿Qué caracteriza a un agente reactivo simple en el contexto de la IA?,574,09_IA_Generativa_y_LLM.pdf,80
+¿Qué restricción de tiempo y asignación se plantea al organizar el mantenimiento de tres máquinas en un día?,203,05_Algoritmos_Genéticos_Parte_2.pdf,14
+¿Cuál es el algoritmo de aprendizaje citado para entrenar redes neuronales?,429,07_Redes_Neuronales_Parte_2.pdf,69
+¿Qué tasas de cruce y mutación se establecen para el algoritmo genético que busca el mínimo de una función entre -5 y 5?,225,05_Algoritmos_Genéticos_Parte_2.pdf,32
+¿Cuáles son los componentes principales que forman la arquitectura de un sistema experto?,459,08_Sistemas_Expertos.pdf,15
+¿Qué dos operadores de cruce están diseñados específicamente para problemas de permutación?,284,05_Algoritmos_Genéticos_Parte_2.pdf,95
+¿Qué marcador se utiliza para indicar que falta un ejemplo concreto de IA en el material?,6,01_Introducción_a_la_Inteligencia_Artificial.pdf,14
+¿Cómo se trata a un individuo no factible al calcular su aptitud en el ejemplo de GA presentado?,163,04_Algoritmos_Genéticos_Parte_1.pdf,24
+¿Qué tipo de datos aparecen en las tablas de pesos del ejemplo de red neuronal?,348,06_Redes_Neuronales_Parte_1.pdf,80
+¿Cuáles son los pasos esenciales que se deben definir al crear un algoritmo genético?,159,04_Algoritmos_Genéticos_Parte_1.pdf,20
+¿Cuál es el volumen máximo permitido para el camión en el problema de carga con algoritmo genético?,220,05_Algoritmos_Genéticos_Parte_2.pdf,26
+¿Cuántas particiones se utilizan en la validación cruzada descrita para entrenar la red neuronal?,344,06_Redes_Neuronales_Parte_1.pdf,73
+¿Qué interrogantes clave se plantean para describir el problema de misioneros y caníbales?,94,02_Resolución_de_Problemas_y_Búsqueda_No_Informada.pdf,60

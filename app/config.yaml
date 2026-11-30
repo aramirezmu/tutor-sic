@@ -1,0 +1,8 @@
+# Configuración de BESSER Agentic Framework
+# La clave de Gemini NO va aquí: se lee de la variable de entorno GOOGLE_API_KEY.
+nlp:
+  language: es
+platforms:
+  websocket:
+    host: localhost   # Interno: el navegador se conecta a servidor_web.py (puerto 7860)
+    port: 8765

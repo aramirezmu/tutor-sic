@@ -1,0 +1,15 @@
+{
+  "modelo_llm": "openai/gpt-oss-120b",
+  "modelo_embeddings": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "umbral_similitud": 0.45,
+  "top_k": 5,
+  "tamano_fragmento": 900,
+  "solapamiento": 150,
+  "metricas": {
+    "Recall@1": 0.3667,
+    "Recall@3": 0.6333,
+    "Recall@5": 0.6667,
+    "MRR": 0.49,
+    "exactitud_umbral": 1.0
+  }
+}

@@ -1,0 +1,148 @@
+"""
+conocimiento.py - Base de conocimiento del chatbot (RAG).
+
+Contiene las mismas funciones de los apartados 2 a 5 del notebook ChatbotSIC.ipynb:
+carga de los PDF del temario, limpieza del texto, fragmentación (chunking),
+embeddings y construcción del almacén vectorial (Chroma) que usa el RAG de BAF.
+"""
+import os
+import re
+import unicodedata
+import warnings
+
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+warnings.filterwarnings("ignore", message=".*Chroma.*deprecated.*")
+
+#PARÁMETROS DE LA BASE DE CONOCIMIENTO (se justifican en los apartados 4 y 5 del notebook)
+MODELO_EMBEDDINGS = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"  #Multilingüe, liviano (ONNX, sin GPU)
+TAMANO_FRAGMENTO = 900       #Caracteres por fragmento (una diapositiva suele caber en uno)
+SOLAPAMIENTO = 150           #Caracteres compartidos entre fragmentos vecinos para no cortar ideas
+MIN_CARACTERES_PAGINA = 40   #Páginas con menos texto (portadas, imágenes) se descartan
+
+
+#----------------------------------------------------------------------
+#2.1 CARGA DE DOCUMENTOS
+#----------------------------------------------------------------------
+def nombre_tema(nombre_archivo):
+    """'03_Agentes_Inteligentes.pdf' -> 'Agentes Inteligentes'."""
+    base = os.path.splitext(os.path.basename(nombre_archivo))[0]
+    base = re.sub(r"^[\d\s._-]+", "", base)          #Se quita la numeración inicial
+    return re.sub(r"[_-]+", " ", base).strip() or base
+
+
+def cargar_pdfs(carpeta):
+    """Lee todos los PDF de la carpeta. Retorna una lista de Document (uno por página)."""
+    paginas = []
+    for archivo in sorted(os.listdir(carpeta)):
+        if archivo.lower().endswith(".pdf"):
+            for pagina in PyPDFLoader(os.path.join(carpeta, archivo)).load():
+                pagina.metadata = {
+                    "fuente": archivo,
+                    "tema": nombre_tema(archivo),
+                    "pagina": int(pagina.metadata.get("page", 0)) + 1,   #PyPDF numera desde 0
+                }
+                paginas.append(pagina)
+    return paginas
+
+
+#----------------------------------------------------------------------
+#2.2 PREPROCESAMIENTO DEL TEXTO (PLN)
+#----------------------------------------------------------------------
+def limpiar_texto(texto):
+    """Limpia el texto extraído de una diapositiva sin cambiar su significado.
+    A diferencia de un clasificador TF-IDF, aquí NO se quitan tildes ni stopwords:
+    el modelo de embeddings y el LLM necesitan el texto natural."""
+    texto = unicodedata.normalize("NFC", texto)
+    texto = texto.replace("­", "")                        #Guiones invisibles
+    texto = re.sub(r"(\w)-\n(\w)", r"\1\2", texto)             #Palabras cortadas al final de línea
+    texto = re.sub(r"[•▪●■◦►✓]", "-", texto)                   #Viñetas -> guion
+    texto = re.sub(r"https?://\S+", " ", texto)                #URLs
+    texto = re.sub(r"[ \t]+", " ", texto)                      #Espacios repetidos
+    texto = re.sub(r"\n\s*\n+", "\n", texto)                   #Líneas vacías
+    return texto.strip()
+
+
+def preprocesar(paginas):
+    """Limpia cada página y descarta las que casi no tienen texto."""
+    limpias = []
+    for p in paginas:
+        texto = limpiar_texto(p.page_content)
+        if len(texto) >= MIN_CARACTERES_PAGINA:
+            limpias.append(Document(page_content=texto, metadata=p.metadata))
+    return limpias
+
+
+#----------------------------------------------------------------------
+#2.3 FRAGMENTACIÓN (CHUNKING)
+#----------------------------------------------------------------------
+def crear_divisor():
+    return RecursiveCharacterTextSplitter(chunk_size=TAMANO_FRAGMENTO, chunk_overlap=SOLAPAMIENTO,
+                                          separators=["\n\n", "\n", ". ", " ", ""])
+
+
+def fragmentar(paginas):
+    """Parte las páginas en fragmentos. A cada fragmento se le antepone el tema
+    para que la búsqueda tenga contexto (p. ej. 'Tema: Lógica difusa')."""
+    fragmentos = crear_divisor().split_documents(paginas)
+    for i, f in enumerate(fragmentos):
+        f.metadata["id"] = i
+        f.page_content = f"Tema: {f.metadata['tema']}\n{f.page_content}"
+    return fragmentos
+
+
+#----------------------------------------------------------------------
+#2.5 TOKENIZACIÓN PARA BM25 (búsqueda por palabras clave)
+#----------------------------------------------------------------------
+#Aquí SÍ se normaliza (minúsculas, sin tildes ni signos) y se quitan stopwords:
+#BM25 compara palabras exactas, y "Perceptrón?" debe coincidir con "perceptron".
+STOPWORDS = set("""a al algo algun alguna algunos ante antes como con contra cual cuales cuando de del desde
+donde dos el ella ellas ellos en entre era es esa ese eso esta este esto estos fue ha hay la las le les lo los
+mas me mi muy no nos o otra otro para pero por porque que quien se ser si sin sobre son su sus tambien te tiene
+tu un una uno unos y ya explica explicame dime cual cuales diferencia entre ejemplo""".split())
+
+
+def tokenizar_bm25(texto):
+    texto = unicodedata.normalize("NFD", str(texto).lower())
+    texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
+    return [t for t in re.findall(r"[a-z0-9ñ]+", texto) if t not in STOPWORDS]
+
+
+#----------------------------------------------------------------------
+#2.4 REPRESENTACIÓN VECTORIAL (EMBEDDINGS + ALMACÉN VECTORIAL)
+#----------------------------------------------------------------------
+def crear_embeddings(modelo=MODELO_EMBEDDINGS):
+    from langchain_community.embeddings import FastEmbedEmbeddings
+    return FastEmbedEmbeddings(model_name=modelo)
+
+
+def crear_almacen(fragmentos, embeddings, nombre="temario_sic"):
+    """Crea un almacén vectorial Chroma en memoria con similitud coseno."""
+    import chromadb
+    from langchain_community.vectorstores import Chroma
+    cliente = chromadb.EphemeralClient()
+    try:
+        cliente.delete_collection(nombre)   #Si se ejecuta dos veces, no se duplican los fragmentos
+    except Exception:
+        pass
+    almacen = Chroma(client=cliente, collection_name=nombre,
+                     embedding_function=embeddings, collection_metadata={"hnsw:space": "cosine"})
+    if fragmentos:
+        almacen.add_documents(fragmentos)
+    return almacen
+
+
+def construir_base(carpeta, embeddings=None):
+    """Pipeline completo: PDF -> páginas limpias -> fragmentos -> almacén vectorial."""
+    paginas = preprocesar(cargar_pdfs(carpeta))
+    fragmentos = fragmentar(paginas)
+    almacen = crear_almacen(fragmentos, embeddings or crear_embeddings())
+    return almacen, fragmentos
+
+
+def mejor_similitud(almacen, pregunta):
+    """Similitud coseno (0 a 1) del fragmento más parecido a la pregunta."""
+    resultados = almacen.similarity_search_with_relevance_scores(pregunta, k=1)
+    return resultados[0][1] if resultados else 0.0
