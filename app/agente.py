@@ -299,11 +299,14 @@ PATRON_ACLARACION = re.compile(
     r"\b(no (le |lo )?entend|no (le |lo )?entiend|no comprend|no (me )?qued|explica(lo|me|mela)? (mejor|mas|de nuevo|otra)|"
     r"mas (facil|sencill|simple|claro|despacio|detalle)|en palabras (simples|sencillas)|otra vez|"
     r"(dame|da|pon|ponme) (un|otro|mas) ejemplo|un ejemplo|otro ejemplo|resume|resumelo|amplia|profundiza|"
-    r"y eso|como asi|a que te refieres|que significa eso)")
+    r"y eso|como asi|a que te refieres|que significa eso|"
+    r"explic|repit|repet|vuelv|volver|nuevamente|de nuevo|otra (forma|manera)|no (le )?capt|no se entiende|confus)")
 #Palabras propias de un pedido de aclaración (no cuentan como tema nuevo)
 RAICES_ACLARACION = {"entend", "compre", "quedo", "quede", "explic", "mejor", "facil", "sencil", "simple", "claro",
                      "despac", "detall", "palabr", "otra", "vez", "dame", "pon", "ponme", "ejempl", "otro", "resume",
-                     "amplia", "profun", "refier", "signif", "eso", "asi", "nuevo", "nueva", "porfa", "favor", "entien"}
+                     "amplia", "profun", "refier", "signif", "eso", "asi", "nuevo", "nueva", "porfa", "favor", "entien",
+                     "repite", "repiti", "repeti", "vuelve", "volver", "vuelva", "nuevam", "forma", "manera",
+                     "capte", "capto", "entiende", "confus", "puedes", "podria", "podes", "quiero", "gustar"}
 
 
 def es_aclaracion(session: Session):
