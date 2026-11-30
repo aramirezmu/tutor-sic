@@ -144,6 +144,9 @@ rag = RAGTutor(agent=agente, vector_store=almacen, splitter=conocimiento.crear_d
                 llm_name=MODELO_LLM, llm_prompt=INSTRUCCION_LLM, k=TOP_K, bm25_docs=fragmentos)
 TEMAS = sorted({f.metadata["tema"] for f in fragmentos})
 logger.info(f"[conocimiento] {len(fragmentos)} fragmentos de {len(TEMAS)} temas | LLM={PROVEEDOR_LLM}/{MODELO_LLM}")
+_CLAVE = llm_parametros.get("api_key") or os.environ.get("GOOGLE_API_KEY")
+logger.warning(f"[LLM] proveedor={PROVEEDOR_LLM} | modelo={MODELO_LLM} | clave={'cargada' if _CLAVE else 'FALTA'}"
+               f" | umbral={UMBRAL_SIMILITUD}")
 
 
 #----------------------------------------------------------------------
@@ -287,7 +290,8 @@ def responder_body(session: Session):
                               "Espera un minuto e inténtalo de nuevo.")
                 return
             session.reply("Tuve un problema consultando el modelo de lenguaje (puede ser el límite gratuito "
-                          "de solicitudes). Espera unos segundos e inténtalo de nuevo.")
+                          "de solicitudes o la clave). Espera unos segundos e inténtalo de nuevo. "
+                          f"(Detalle técnico: {type(error).__name__})")
             return
         if MARCA_SIN_INFO not in respuesta.answer[:60]:
             session.set("ultima_similitud", similitud)
