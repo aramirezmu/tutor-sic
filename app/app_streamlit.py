@@ -11,7 +11,8 @@ import json
 import os
 import re
 import socket
-import time
+import threading
+import traceback
 import uuid
 from urllib.parse import quote
 
@@ -60,20 +61,27 @@ def puerto_abierto():
         return s.connect_ex(("localhost", PUERTO_AGENTE)) == 0
 
 
-@st.cache_resource(show_spinner="Cargando las diapositivas de la materia (la primera vez tarda 1 o 2 minutos)…")
+@st.cache_resource(show_spinner=False)
 def iniciar_agente():
-    """Inicia el agente BAF una sola vez para todos los visitantes.
-    Si ya está corriendo (por ejemplo, tras una recarga de la página), no se vuelve a cargar:
-    cargarlo dos veces duplicaría la memoria usada."""
+    """Inicia el agente BAF una sola vez para todos los visitantes, en segundo plano.
+    Cargar las diapositivas tarda 1 o 2 minutos; si la página esperara, Streamlit Cloud creería
+    que la app no responde (revisión de salud de 60 s) y no terminaría de arrancar.
+    Si el agente ya está corriendo (por ejemplo, tras una actualización del código), no se vuelve
+    a cargar: cargarlo dos veces duplicaría la memoria usada."""
+    estado = {"error": None}
     if puerto_abierto():
-        return True
-    import agente
-    agente.agente.run(sleep=False)   #Servidor WebSocket de BAF en segundo plano
-    for _ in range(60):              #Espera a que el puerto esté abierto
-        if puerto_abierto():
-            break
-        time.sleep(1)
-    return True
+        return estado
+
+    def cargar():
+        try:
+            import agente
+            agente.agente.run(sleep=False)   #Servidor WebSocket de BAF en segundo plano
+        except Exception:
+            estado["error"] = traceback.format_exc()
+            print(estado["error"], flush=True)
+
+    threading.Thread(target=cargar, daemon=True).start()
+    return estado
 
 
 @st.cache_resource
@@ -132,7 +140,23 @@ def nueva_conversacion():
     st.session_state.historial = []
 
 
-iniciar_agente()
+estado_agente = iniciar_agente()
+if not puerto_abierto():   #El agente todavía está cargando: se muestra un aviso y se revisa cada 3 s
+    st.markdown("### 🤖 Tutor SIC")
+    if estado_agente["error"]:
+        st.error("El agente no pudo iniciar. Revisa los registros (Administrar aplicación).")
+        st.code(estado_agente["error"][-1500:])
+        st.stop()
+    st.info("⏳ Cargando las diapositivas de la materia… la primera vez tarda 1 o 2 minutos. "
+            "La página se actualiza sola.")
+
+    @st.fragment(run_every=3)
+    def esperar_agente():
+        if puerto_abierto() or estado_agente["error"]:
+            st.rerun()
+
+    esperar_agente()
+    st.stop()
 
 #Conversación: se recupera por el código de la dirección (?c=...) o se empieza una nueva
 if "cid" not in st.session_state:
