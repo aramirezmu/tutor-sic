@@ -92,7 +92,7 @@ iniciar_agente()
 col1, col2 = st.columns([5, 1])
 with col1:
     st.markdown("### 🤖 Tutor SIC")
-    st.caption("Sistemas Inteligentes Computacionales · responde con las diapositivas de la materia")
+    st.caption("Sistemas Inteligentes Computacionales · responde con las diapositivas de la materia y fuentes web")
 with col2:
     if st.button("🔄", help="Nueva conversación"):
         st.session_state.mensajes = []
@@ -101,7 +101,8 @@ with col2:
 if "mensajes" not in st.session_state:
     st.session_state.mensajes = [{"rol": "assistant", "texto":
         "¡Hola! Soy **Tutor SIC**, tu tutor de Sistemas Inteligentes Computacionales. "
-        "Respondo con base en las diapositivas del curso. Escribe *temas* para ver lo que sé.", "fuentes": []}]
+        "Respondo con base en las diapositivas del curso y, cuando hace falta, en fuentes de la web "
+        "(esas respuestas llevan el ícono 🌐). Escribe *temas* para ver lo que sé.", "fuentes": []}]
 
 for m in st.session_state.mensajes:
     with st.chat_message(m["rol"], avatar="🧑‍🎓" if m["rol"] == "user" else "🤖"):

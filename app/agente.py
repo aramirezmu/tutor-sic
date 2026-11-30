@@ -233,8 +233,7 @@ def responder_con_web(session, pregunta):
         return False
     enlaces = list(dict.fromkeys((r["titulo"], r["url"]) for r in resultados))[:3]   #Sin repetidos
     fuentes = "\n".join(f"- [{titulo}]({url})" for titulo, url in enlaces)
-    session.reply("🌐 *Esto no está en las diapositivas de la materia: lo busqué en internet (Wikipedia). "
-                  "Contrástalo con lo visto en clase.*\n\n" + texto.strip() + "\n\n**Fuentes web:**\n" + fuentes)
+    session.reply("🌐 " + texto.strip() + "\n\n**🌐 Fuentes web:**\n" + fuentes)
     logger.info(f"[web] respondida con Wikipedia | consulta={consulta!r}")
     return True
 
@@ -285,7 +284,8 @@ def texto_ayuda():
 
 def inicio_body(session: Session):
     session.reply(f"¡Hola! Soy **{NOMBRE_BOT}**, tu tutor de Sistemas Inteligentes Computacionales. "
-                  "Respondo con base en las diapositivas del curso. Escribe *temas* para ver lo que sé.")
+                  "Respondo con base en las diapositivas del curso y, cuando hace falta, en fuentes de la web "
+                  "(esas respuestas llevan el ícono 🌐). Escribe *temas* para ver lo que sé.")
 
 
 def saludo_body(session: Session):
@@ -332,8 +332,8 @@ def responder_body(session: Session):
         logger.warning("[traza] el LLM indica que las diapositivas no tienen la respuesta")
     if BUSQUEDA_WEB and responder_con_web(session, pregunta):
         return
-    session.reply("No encontré ese tema en las diapositivas de la materia, así que prefiero no "
-                  "inventar una respuesta. Intenta reformular la pregunta o escribe *temas*.")
+    session.reply("No encontré información sobre ese tema, así que prefiero no inventar una respuesta. "
+                  "Intenta reformular la pregunta o escribe *temas*.")
 
 
 def fallback_body(session: Session):
