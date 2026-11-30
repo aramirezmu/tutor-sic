@@ -69,8 +69,13 @@ def iniciar_agente():
 
 def preguntar(texto):
     """Envía la pregunta al agente BAF por WebSocket y retorna (respuesta, fuentes).
-    Cada pregunta usa una conexión nueva: así no importa cuánto tiempo pase entre preguntas."""
+    Cada pregunta usa una conexión nueva: así no importa cuánto tiempo pase entre preguntas.
+    Para que el agente pueda aclarar la respuesta anterior ("no entendí"), se le envía al inicio
+    del mensaje la pregunta y la respuesta anteriores (memoria de corto plazo)."""
     import websocket   #websocket-client (dependencia de BAF)
+    ultimo = st.session_state.get("ultimo")
+    if ultimo:
+        texto = "[contexto]" + json.dumps(ultimo, ensure_ascii=False) + "[/contexto]" + texto
     ws = websocket.create_connection(f"ws://localhost:{PUERTO_AGENTE}", timeout=120)
     try:
         json.loads(ws.recv())   #Saludo inicial del agente (se descarta)
@@ -96,6 +101,7 @@ with col1:
 with col2:
     if st.button("🔄", help="Nueva conversación"):
         st.session_state.mensajes = []
+        st.session_state.ultimo = None
         st.rerun()
 
 if "mensajes" not in st.session_state:
@@ -128,6 +134,10 @@ if pregunta:
         with st.spinner("Escribiendo…"):
             try:
                 respuesta, fuentes = preguntar(pregunta)
+                if not respuesta.startswith(("No encontré", "Tuve un problema", "Hay muchas consultas")):
+                    #Se recuerda la última respuesta (sin la lista de fuentes web) para poder aclararla
+                    st.session_state.ultimo = {"pregunta": pregunta,
+                                               "respuesta": respuesta.split("**🌐 Fuentes web:**")[0][:2000]}
             except Exception as error:
                 respuesta, fuentes = f"No pude comunicarme con el agente ({type(error).__name__}). Intenta de nuevo.", []
     st.session_state.mensajes.append({"rol": "assistant", "texto": respuesta, "fuentes": fuentes})

@@ -6,6 +6,7 @@ Máquina de estados del agente (apartado 6 del notebook):
     inicio ──> espera ──(saludo)──────> saludo ─────┐
                  ▲  ├──(despedida)────> despedida ──┤
                  │  ├──(ayuda/temas)──> ayuda ──────┤
+                 │  ├──(no entendí...)─> aclarar ─────┤  (vuelve a explicar la respuesta anterior)
                  │  └──(cualquier otra)> responder ─┘  (RAG: busca en los PDF y redacta con el LLM;
                  │                                      si no está, respaldo web en Wikipedia)
                  └──────────────────────────────────┘
@@ -233,6 +234,7 @@ def responder_con_web(session, pregunta):
         return False
     enlaces = list(dict.fromkeys((r["titulo"], r["url"]) for r in resultados))[:3]   #Sin repetidos
     fuentes = "\n".join(f"- [{titulo}]({url})" for titulo, url in enlaces)
+    recordar(session, pregunta, texto.strip())
     session.reply("🌐 " + texto.strip() + "\n\n**🌐 Fuentes web:**\n" + fuentes)
     logger.info(f"[web] respondida con Wikipedia | consulta={consulta!r}")
     return True
@@ -241,6 +243,35 @@ def responder_con_web(session, pregunta):
 #----------------------------------------------------------------------
 #4. CONDICIONES DE LAS TRANSICIONES (reglas SI-ENTONCES sobre el mensaje)
 #----------------------------------------------------------------------
+#Contexto de la conversación. La página de Streamlit abre una conexión nueva por pregunta, así que
+#envía la pregunta y la respuesta anteriores al inicio del mensaje, entre estas marcas:
+#   [contexto]{"pregunta": "...", "respuesta": "..."}[/contexto]mensaje del estudiante
+#La página web propia (web/) mantiene la conexión abierta y el agente lo recuerda en la sesión.
+PATRON_CONTEXTO = re.compile(r"^\[contexto\](.*?)\[/contexto\]", re.S)
+
+
+def mensaje(session):
+    """Texto que escribió el estudiante (sin el bloque de contexto)."""
+    return PATRON_CONTEXTO.sub("", str(session.event.message), count=1).strip()
+
+
+def contexto_anterior(session):
+    """(pregunta, respuesta) anteriores: del bloque de contexto o de la sesión."""
+    m = PATRON_CONTEXTO.match(str(session.event.message))
+    if m:
+        try:
+            datos = json.loads(m.group(1))
+            return datos.get("pregunta", ""), datos.get("respuesta", "")
+        except ValueError:
+            pass
+    return session.get("ultima_pregunta", ""), session.get("ultima_respuesta", "")
+
+
+def recordar(session, pregunta, respuesta):
+    session.set("ultima_pregunta", pregunta)
+    session.set("ultima_respuesta", respuesta)
+
+
 def normalizar(texto):
     texto = unicodedata.normalize("NFD", str(texto).lower())
     texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
@@ -248,7 +279,7 @@ def normalizar(texto):
 
 
 def _corto_y_empieza(session, patron):
-    texto = normalizar(session.event.message)
+    texto = normalizar(mensaje(session))
     return len(texto.split()) <= 4 and re.match(patron, texto) is not None
 
 
@@ -264,6 +295,30 @@ def es_ayuda(session: Session):
     return _corto_y_empieza(session, r"^(ayuda|temas|menu|que sabes|que puedes hacer|help)\b")
 
 
+PATRON_ACLARACION = re.compile(
+    r"\b(no (le |lo )?entend|no (le |lo )?entiend|no comprend|no (me )?qued|explica(lo|me|mela)? (mejor|mas|de nuevo|otra)|"
+    r"mas (facil|sencill|simple|claro|despacio|detalle)|en palabras (simples|sencillas)|otra vez|"
+    r"(dame|da|pon|ponme) (un|otro|mas) ejemplo|un ejemplo|otro ejemplo|resume|resumelo|amplia|profundiza|"
+    r"y eso|como asi|a que te refieres|que significa eso)")
+#Palabras propias de un pedido de aclaración (no cuentan como tema nuevo)
+RAICES_ACLARACION = {"entend", "compre", "quedo", "quede", "explic", "mejor", "facil", "sencil", "simple", "claro",
+                     "despac", "detall", "palabr", "otra", "vez", "dame", "pon", "ponme", "ejempl", "otro", "resume",
+                     "amplia", "profun", "refier", "signif", "eso", "asi", "nuevo", "nueva", "porfa", "favor", "entien"}
+
+
+def es_aclaracion(session: Session):
+    """Mensaje que pide aclarar la respuesta anterior ("no entendí", "dame un ejemplo"...).
+    Solo aplica si hubo una respuesta anterior y el mensaje es corto y no trae un tema nuevo."""
+    texto = normalizar(mensaje(session))
+    _, respuesta_anterior = contexto_anterior(session)
+    if not respuesta_anterior or len(texto.split()) > 8 or PATRON_ACLARACION.search(texto) is None:
+        return False
+    #Si el mensaje trae un tema nuevo ("dame un ejemplo de lógica difusa"), no es aclaración: es otra pregunta
+    pregunta_anterior, _ = contexto_anterior(session)
+    nuevas = _raices(texto) - RAICES_ACLARACION - PALABRAS_GENERICAS - _raices(pregunta_anterior + " " + respuesta_anterior)
+    return not nuevas
+
+
 #----------------------------------------------------------------------
 #5. ESTADOS Y SUS ACCIONES
 #----------------------------------------------------------------------
@@ -273,6 +328,7 @@ saludo_state = agente.new_state("saludo_state")
 despedida_state = agente.new_state("despedida_state")
 ayuda_state = agente.new_state("ayuda_state")
 responder_state = agente.new_state("responder_state")
+aclarar_state = agente.new_state("aclarar_state")
 
 
 def texto_ayuda():
@@ -305,10 +361,35 @@ def espera_body(session: Session):
     pass
 
 
+INSTRUCCION_ACLARAR = (
+    f"Eres {NOMBRE_BOT}, tutor de Sistemas Inteligentes Computacionales. El estudiante pide que aclares tu "
+    "respuesta anterior. Vuelve a explicarla en español, de forma más sencilla y con un ejemplo cotidiano, "
+    "o haz lo que el estudiante pida (un ejemplo, un resumen, más detalle). Básate en la respuesta anterior "
+    "y no agregues datos nuevos que no puedas sostener. Máximo 150 palabras, en Markdown."
+)
+
+
+def aclarar_body(session: Session):
+    """Aclara la respuesta anterior (memoria de corto plazo de la conversación)."""
+    pregunta_anterior, respuesta_anterior = contexto_anterior(session)
+    pedido = mensaje(session)
+    logger.warning(f"[traza] aclaración de la respuesta anterior | mensaje={pedido!r}")
+    try:
+        texto = gemini.predict(f"Pregunta anterior: {pregunta_anterior}\n\nTu respuesta anterior:\n"
+                               f"{respuesta_anterior}\n\nMensaje del estudiante: {pedido}",
+                               system_message=INSTRUCCION_ACLARAR)
+    except Exception as error:
+        logger.error(f"[LLM] {error}")
+        session.reply("Tuve un problema consultando el modelo de lenguaje. Espera unos segundos e inténtalo de nuevo.")
+        return
+    recordar(session, pregunta_anterior, texto)
+    session.reply(texto)
+
+
 def responder_body(session: Session):
     """Percibe la pregunta, decide si está en el temario y responde con RAG.
     Si no está en las diapositivas, intenta con la búsqueda web (Wikipedia)."""
-    pregunta = session.event.message
+    pregunta = mensaje(session)
     similitud = conocimiento.mejor_similitud(almacen, pregunta)
     por_palabras = palabras_en_temario(pregunta)
     logger.warning(f"[traza] similitud={similitud:.3f} | palabras_en_temario={por_palabras} | pregunta={pregunta!r}")
@@ -327,6 +408,7 @@ def responder_body(session: Session):
             return
         if MARCA_SIN_INFO not in respuesta.answer[:60]:
             session.set("ultima_similitud", similitud)
+            recordar(session, pregunta, respuesta.answer)
             plataforma.reply_rag(session, respuesta)   #Envía la respuesta y los fragmentos usados (fuentes)
             return
         logger.warning("[traza] el LLM indica que las diapositivas no tienen la respuesta")
@@ -346,6 +428,7 @@ saludo_state.set_body(saludo_body)
 despedida_state.set_body(despedida_body)
 ayuda_state.set_body(ayuda_body)
 responder_state.set_body(responder_body)
+aclarar_state.set_body(aclarar_body)
 agente.set_global_fallback_body(fallback_body)
 
 #----------------------------------------------------------------------
@@ -355,9 +438,10 @@ for origen in (inicio_state, espera_state):
     origen.when_event(ReceiveTextEvent()).with_condition(es_saludo).go_to(saludo_state)
     origen.when_event(ReceiveTextEvent()).with_condition(es_despedida).go_to(despedida_state)
     origen.when_event(ReceiveTextEvent()).with_condition(es_ayuda).go_to(ayuda_state)
+    origen.when_event(ReceiveTextEvent()).with_condition(es_aclaracion).go_to(aclarar_state)
     origen.when_event(ReceiveTextEvent()).go_to(responder_state)
 
-for estado in (saludo_state, despedida_state, ayuda_state, responder_state):
+for estado in (saludo_state, despedida_state, ayuda_state, responder_state, aclarar_state):
     estado.go_to(espera_state)   #Transición automática: vuelve a esperar la siguiente pregunta
 
 #----------------------------------------------------------------------
