@@ -177,7 +177,10 @@ INSTRUCCION_FILTRO = (
     "difusa, aprendizaje automático, IA generativa y LLM). Decide si la pregunta del estudiante está "
     "relacionada con esos temas o con la informática, la programación, las matemáticas o los datos. "
     "En caso de duda, considérala relacionada. Solo es false si claramente no tiene que ver (deportes, "
-    "cocina, geografía, farándula...). Responde SOLO con JSON, sin texto adicional: "
+    "cocina, geografía, farándula...). Las SIGLAS interprétalas SIEMPRE con su significado en inteligencia "
+    "artificial o informática, aunque tengan otros significados (ej.: MCP = Model Context Protocol, "
+    "RAG = Retrieval Augmented Generation, CNN = red neuronal convolucional); si tienen un significado "
+    "en IA o informática, la pregunta es relacionada. Responde SOLO con JSON, sin texto adicional: "
     '{"relacionada": true o false, "consulta": "2 a 5 palabras para buscar en Wikipedia; si hay siglas, '
     'escribe su nombre completo en el contexto de la inteligencia artificial (ej.: RAG -> Retrieval '
     'Augmented Generation)"}'
