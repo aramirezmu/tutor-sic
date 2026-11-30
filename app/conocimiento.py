@@ -5,6 +5,7 @@ Contiene las mismas funciones de los apartados 2 a 5 del notebook ChatbotSIC.ipy
 carga de los PDF del temario, limpieza del texto, fragmentación (chunking),
 embeddings y construcción del almacén vectorial (Chroma) que usa el RAG de BAF.
 """
+import json
 import os
 import re
 import unicodedata
@@ -115,8 +116,8 @@ def tokenizar_bm25(texto):
 #----------------------------------------------------------------------
 def crear_embeddings(modelo=MODELO_EMBEDDINGS):
     from langchain_community.embeddings import FastEmbedEmbeddings
-    #threads=1: usa menos memoria (importante en servidores gratuitos de 1 GB)
-    return FastEmbedEmbeddings(model_name=modelo, threads=1)
+    #threads=1 y lotes pequeños: usa mucha menos memoria (importante en servidores gratuitos de 1 GB)
+    return FastEmbedEmbeddings(model_name=modelo, threads=1, batch_size=16)
 
 
 def crear_almacen(fragmentos, embeddings, nombre="temario_sic"):
@@ -135,10 +136,41 @@ def crear_almacen(fragmentos, embeddings, nombre="temario_sic"):
     return almacen
 
 
+ARCHIVO_FRAGMENTOS = "fragmentos.json"   #Fragmentos ya extraídos de los PDF (se genera con: python conocimiento.py)
+
+
+def _huella_pdfs(carpeta):
+    """Nombre y tamaño de cada PDF: si cambian, el archivo de fragmentos ya no sirve."""
+    return sorted([a, os.path.getsize(os.path.join(carpeta, a))]
+                  for a in os.listdir(carpeta) if a.lower().endswith(".pdf"))
+
+
+def guardar_fragmentos(carpeta):
+    """Lee los PDF una vez y guarda los fragmentos en documentos/fragmentos.json.
+    Así el servidor no tiene que volver a leer los PDF al arrancar (ahorra tiempo y memoria)."""
+    fragmentos = fragmentar(preprocesar(cargar_pdfs(carpeta)))
+    datos = {"pdfs": _huella_pdfs(carpeta),
+             "fragmentos": [{"texto": f.page_content, "metadata": f.metadata} for f in fragmentos]}
+    with open(os.path.join(carpeta, ARCHIVO_FRAGMENTOS), "w", encoding="utf-8") as archivo:
+        json.dump(datos, archivo, ensure_ascii=False)
+    return fragmentos
+
+
+def cargar_fragmentos(carpeta):
+    """Usa documentos/fragmentos.json si corresponde a los PDF actuales; si no, lee los PDF."""
+    ruta = os.path.join(carpeta, ARCHIVO_FRAGMENTOS)
+    if os.path.exists(ruta):
+        with open(ruta, encoding="utf-8") as archivo:
+            datos = json.load(archivo)
+        if datos.get("pdfs") == _huella_pdfs(carpeta):
+            return [Document(page_content=f["texto"], metadata=f["metadata"]) for f in datos["fragmentos"]]
+    return fragmentar(preprocesar(cargar_pdfs(carpeta)))
+
+
 def construir_base(carpeta, embeddings=None):
     """Pipeline completo: PDF -> páginas limpias -> fragmentos -> almacén vectorial."""
-    paginas = preprocesar(cargar_pdfs(carpeta))
-    fragmentos = fragmentar(paginas)
+    fragmentos = cargar_fragmentos(carpeta)
+    liberar_memoria()
     almacen = crear_almacen(fragmentos, embeddings or crear_embeddings())
     liberar_memoria()
     return almacen, fragmentos
@@ -159,3 +191,9 @@ def mejor_similitud(almacen, pregunta):
     """Similitud coseno (0 a 1) del fragmento más parecido a la pregunta."""
     resultados = almacen.similarity_search_with_relevance_scores(pregunta, k=1)
     return resultados[0][1] if resultados else 0.0
+
+
+if __name__ == "__main__":
+    #Regenera documentos/fragmentos.json después de agregar o cambiar PDF
+    carpeta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "documentos")
+    print(f"{len(guardar_fragmentos(carpeta))} fragmentos guardados en {ARCHIVO_FRAGMENTOS}")

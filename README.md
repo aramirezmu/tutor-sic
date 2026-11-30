@@ -156,7 +156,7 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 
 ## 6. Actualizar la base de conocimiento
 
-1. Agrega, cambia o quita PDF en `app/documentos/`.
+1. Agrega, cambia o quita PDF en `app/documentos/` y ejecuta `python conocimiento.py` dentro de `app/` para regenerar `documentos/fragmentos.json` (el texto ya extraído de los PDF, que el servidor usa para arrancar rápido y con poca memoria). Si se te olvida, el agente lee los PDF directamente al arrancar.
 2. Reinicia el agente (o sube los PDF al repositorio de GitHub: Streamlit se actualiza solo). El índice se construye al arrancar, así que no hay que exportar nada.
 3. Opcional: vuelve a correr el notebook para recalibrar el umbral y actualizar las métricas.
 
