@@ -46,17 +46,25 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
+def puerto_abierto():
+    with socket.socket() as s:
+        return s.connect_ex(("localhost", PUERTO_AGENTE)) == 0
+
+
 @st.cache_resource(show_spinner="Cargando las diapositivas de la materia (la primera vez tarda 1 o 2 minutos)…")
 def iniciar_agente():
-    """Inicia el agente BAF una sola vez para todos los visitantes."""
+    """Inicia el agente BAF una sola vez para todos los visitantes.
+    Si ya está corriendo (por ejemplo, tras una recarga de la página), no se vuelve a cargar:
+    cargarlo dos veces duplicaría la memoria usada."""
+    if puerto_abierto():
+        return True
     import agente
     agente.agente.run(sleep=False)   #Servidor WebSocket de BAF en segundo plano
     for _ in range(60):              #Espera a que el puerto esté abierto
-        with socket.socket() as s:
-            if s.connect_ex(("localhost", PUERTO_AGENTE)) == 0:
-                break
+        if puerto_abierto():
+            break
         time.sleep(1)
-    return agente
+    return True
 
 
 def preguntar(texto):
@@ -78,7 +86,7 @@ def preguntar(texto):
     return str(mensaje), []
 
 
-agente = iniciar_agente()
+iniciar_agente()
 
 #Encabezado
 col1, col2 = st.columns([5, 1])

@@ -1,0 +1,8 @@
+# Configuración de Streamlit Community Cloud
+[server]
+# No recargar módulos al cambiar archivos: evita cargar el agente (y el modelo) dos veces
+fileWatcherType = "none"
+runOnSave = false
+
+[browser]
+gatherUsageStats = false

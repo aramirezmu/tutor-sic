@@ -115,7 +115,8 @@ def tokenizar_bm25(texto):
 #----------------------------------------------------------------------
 def crear_embeddings(modelo=MODELO_EMBEDDINGS):
     from langchain_community.embeddings import FastEmbedEmbeddings
-    return FastEmbedEmbeddings(model_name=modelo)
+    #threads=1: usa menos memoria (importante en servidores gratuitos de 1 GB)
+    return FastEmbedEmbeddings(model_name=modelo, threads=1)
 
 
 def crear_almacen(fragmentos, embeddings, nombre="temario_sic"):
@@ -139,7 +140,19 @@ def construir_base(carpeta, embeddings=None):
     paginas = preprocesar(cargar_pdfs(carpeta))
     fragmentos = fragmentar(paginas)
     almacen = crear_almacen(fragmentos, embeddings or crear_embeddings())
+    liberar_memoria()
     return almacen, fragmentos
+
+
+def liberar_memoria():
+    """Devuelve al sistema la memoria que quedó libre tras leer los PDF (solo Linux)."""
+    import gc
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 
 def mejor_similitud(almacen, pregunta):
