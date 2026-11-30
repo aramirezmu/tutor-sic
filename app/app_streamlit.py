@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 import streamlit as st
 
-st.set_page_config(page_title="Tutor SIC", page_icon="🤖", layout="centered")
+st.set_page_config(page_title="Tutor SIC", page_icon="🤖", layout="centered", initial_sidebar_state="auto")
 
 #Las claves se guardan en los Secrets de Streamlit Cloud; se pasan al entorno antes de cargar el agente
 try:
@@ -31,27 +31,77 @@ except Exception:
 PUERTO_AGENTE = 8765
 TURNOS_MEMORIA = 4          #Preguntas y respuestas anteriores que se envían al agente (memoria)
 MAX_CONVERSACIONES = 300    #Conversaciones guardadas en el servidor para recuperarlas al recargar
-SUGERENCIAS = ["temas", "¿Qué es un agente inteligente?", "¿Cómo funciona un algoritmo genético?",
-               "Hazme un quiz de redes neuronales", "¿Qué es un sistema experto?"]
+#Sugerencias del inicio: texto del botón -> mensaje que se envía al tutor
+SUGERENCIAS = {"📚 Temas": "temas",
+               "🤖 Agente inteligente": "¿Qué es un agente inteligente?",
+               "🧬 Algoritmo genético": "¿Cómo funciona un algoritmo genético?",
+               "🧠 Sistema experto": "¿Qué es un sistema experto?",
+               "📝 Quiz de redes neuronales": "Hazme un quiz de redes neuronales"}
+AVATAR_TUTOR = ":material/smart_toy:"
+AVATAR_ESTUDIANTE = ":material/school:"
+CARPETA_PDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "documentos")
+URL_REPOSITORIO = "https://github.com/aramirezmu/tutor-sic"
 PATRON_CLAVE = re.compile(r"<!--clave:.*?-->", re.S)   #Clave del quiz: el agente la envía oculta
 SALUDO = ("¡Hola! Soy **Tutor SIC**, tu tutor de Sistemas Inteligentes Computacionales. "
           "Respondo con base en las diapositivas del curso y, cuando hace falta, en fuentes de la web "
           "(esas respuestas llevan el ícono 🌐). Escribe *temas* para ver lo que sé o pídeme un *quiz*.")
 
-#Estilo tipo mensajería: burbujas del estudiante a la derecha (verde) y del tutor a la izquierda
+#Estilo: encabezado con degradado y chat tipo mensajería (estudiante a la derecha, tutor a la izquierda).
+#Los colores se definen como variables y cambian solos en modo oscuro.
 st.markdown("""
 <style>
-[data-testid="stChatMessage"] { border-radius: 14px; padding: 0.6rem 0.9rem; max-width: 85%; }
-[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
-    flex-direction: row-reverse; margin-left: auto; background: #d9fdd3; text-align: left; }
-[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stChatMessageContent"] {
-    margin-right: 0.5rem; text-align: right; }
-[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) {
-    margin-right: auto; background: #f0f2f5; }
-@media (prefers-color-scheme: dark) {
-  [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) { background: #005c4b; }
-  [data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) { background: #202c33; }
+:root {
+  /* Colores que se leen bien tanto en modo claro como en modo oscuro */
+  --sic-primario: #0f766e; --sic-primario-2: #1d4ed8;
+  --sic-burbuja-est: #0f766e; --sic-texto-est: #ffffff;
+  --sic-burbuja-tutor: rgba(127, 127, 127, .07); --sic-borde: rgba(127, 127, 127, .22);
+  --sic-avatar-tutor: #0f766e; --sic-avatar-est: #1d4ed8;
 }
+/* Encabezado */
+.sic-encabezado {
+  background: linear-gradient(135deg, var(--sic-primario), var(--sic-primario-2));
+  color: #fff; border-radius: 18px; padding: 1.1rem 1.3rem; margin-bottom: 1rem;
+  box-shadow: 0 6px 18px rgba(15, 118, 110, .25);
+}
+.sic-encabezado h1 { color: #fff; font-size: 1.55rem; margin: 0; padding: 0; line-height: 1.25; }
+.sic-encabezado p { margin: .25rem 0 .7rem; opacity: .9; font-size: .92rem; }
+.sic-insignias { display: flex; flex-wrap: wrap; gap: .4rem; }
+.sic-insignias span {
+  background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 999px; padding: .15rem .6rem; font-size: .8rem; white-space: nowrap;
+}
+/* Burbujas */
+[data-testid="stChatMessage"] {
+  border-radius: 16px; padding: .7rem .9rem; max-width: 88%; gap: .6rem;
+  background: var(--sic-burbuja-tutor); border: 1px solid var(--sic-borde);
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
+  flex-direction: row-reverse; margin-left: auto; background: var(--sic-burbuja-est);
+  border-color: transparent; border-bottom-right-radius: 4px; color: var(--sic-texto-est);
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) p { color: var(--sic-texto-est); }
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid^="stChatMessageAvatar"] {
+  border: 2px solid rgba(255, 255, 255, .7); }
+/* Botón principal (Nueva conversación) con el color del tutor */
+button[kind="primary"] { background: var(--sic-primario) !important; border-color: var(--sic-primario) !important; color: #fff !important; }
+[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) {
+  margin-right: auto; border-bottom-left-radius: 4px;
+}
+/* Íconos (avatares) */
+[data-testid="stChatMessage"] [data-testid^="stChatMessageAvatar"] {
+  width: 2.1rem; height: 2.1rem; border-radius: 50%; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) [data-testid^="stChatMessageAvatar"] {
+  background: var(--sic-avatar-tutor); }
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid^="stChatMessageAvatar"] {
+  background: var(--sic-avatar-est); }
+[data-testid="stChatMessage"] [data-testid^="stChatMessageAvatar"] span { color: #fff; font-size: 1.25rem; }
+/* Fuentes desplegables y sugerencias */
+[data-testid="stChatMessage"] [data-testid="stExpander"] details { border-radius: 10px; }
+[data-testid="stChatInput"] > div:focus-within, [data-testid="stChatInput"] div:focus-within {
+  border-color: var(--sic-primario) !important; }
+.sic-pie { text-align: center; font-size: .75rem; opacity: .6; margin-top: .5rem; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -90,6 +140,27 @@ def conversaciones():
     dirección de la página (?c=...). Así, al recargar la página la conversación no se pierde.
     Se borran si la app se reinicia."""
     return {}
+
+
+def temas_pdf():
+    """Temas del curso a partir de los nombres de los PDF ('03_Búsqueda_Informada.pdf' -> 'Búsqueda Informada')."""
+    try:
+        archivos = sorted(a for a in os.listdir(CARPETA_PDF) if a.lower().endswith(".pdf"))
+    except OSError:
+        return []
+    return [(re.sub(r"[_-]+", " ", re.sub(r"^[\d\s._-]+", "", os.path.splitext(a)[0])).strip(), a) for a in archivos]
+
+
+def encabezado():
+    st.markdown("""
+<div class="sic-encabezado">
+  <h1>🤖 Tutor SIC</h1>
+  <p>Tu tutor de Sistemas Inteligentes Computacionales · UNAL Manizales</p>
+  <div class="sic-insignias">
+    <span>📚 Diapositivas del curso</span><span>🌐 Fuentes web</span>
+    <span>📝 Quices</span><span>💬 Recuerda la conversación</span>
+  </div>
+</div>""", unsafe_allow_html=True)
 
 
 def enlace_diapositiva(metadata):
@@ -142,7 +213,7 @@ def nueva_conversacion():
 
 estado_agente = iniciar_agente()
 if not puerto_abierto():   #El agente todavía está cargando: se muestra un aviso y se revisa cada 3 s
-    st.markdown("### 🤖 Tutor SIC")
+    encabezado()
     if estado_agente["error"]:
         st.error("El agente no pudo iniciar. Revisa los registros (Administrar aplicación).")
         st.code(estado_agente["error"][-1500:])
@@ -168,18 +239,27 @@ if "cid" not in st.session_state:
     else:
         nueva_conversacion()
 
-#Encabezado
-col1, col2 = st.columns([5, 1])
-with col1:
-    st.markdown("### 🤖 Tutor SIC")
-    st.caption("Sistemas Inteligentes Computacionales · responde con las diapositivas de la materia y fuentes web")
-with col2:
-    if st.button("🔄", help="Nueva conversación"):
+#Panel lateral: cómo usarlo, temas (con enlace a cada PDF) y nueva conversación
+with st.sidebar:
+    st.markdown("## 🤖 Tutor SIC")
+    if st.button("Nueva conversación", icon=":material/add_comment:", use_container_width=True, type="primary"):
         nueva_conversacion()
         st.rerun()
+    st.markdown("#### 💡 Cómo usarlo")
+    st.markdown("- Pregunta por un concepto: *¿qué es un agente racional?*\n"
+                "- Pide comparaciones o ejemplos: *diferencia entre BFS y DFS*\n"
+                "- Si no entiendes, escribe *no entendí* o *dame un ejemplo*\n"
+                "- Practica con *hazme un quiz de* y el tema\n"
+                "- 🌐 marca las respuestas que vienen de la web")
+    st.markdown("#### 📚 Temas del curso")
+    st.markdown("\n".join(f"- [{tema}](app/static/documentos/{quote(archivo)})" for tema, archivo in temas_pdf()))
+    st.divider()
+    st.caption(f"Hecho con BESSER Agentic Framework · [Código fuente]({URL_REPOSITORIO})")
+
+encabezado()
 
 for m in st.session_state.mensajes:
-    with st.chat_message(m["rol"], avatar="🧑‍🎓" if m["rol"] == "user" else "🤖"):
+    with st.chat_message(m["rol"], avatar=AVATAR_ESTUDIANTE if m["rol"] == "user" else AVATAR_TUTOR):
         st.markdown(m["texto"])
         if m["fuentes"]:
             with st.expander(f"📄 Fuentes ({len(m['fuentes'])})"):
@@ -188,17 +268,23 @@ for m in st.session_state.mensajes:
 #Sugerencias (solo al inicio de la conversación)
 pregunta = None
 if len(st.session_state.mensajes) == 1:
-    columnas = st.columns(len(SUGERENCIAS))
-    for columna, sugerencia in zip(columnas, SUGERENCIAS):
-        if columna.button(sugerencia, use_container_width=True):
-            pregunta = sugerencia
+    st.caption("Prueba con una de estas:")
+    if hasattr(st, "pills"):   #Chips pequeños (Streamlit 1.40 o más reciente)
+        elegida = st.pills("Sugerencias", list(SUGERENCIAS), label_visibility="collapsed", key="sugerencia")
+        if elegida:
+            pregunta = SUGERENCIAS[elegida]
+            del st.session_state["sugerencia"]
+    else:
+        for columna, (texto, mensaje) in zip(st.columns(len(SUGERENCIAS)), SUGERENCIAS.items()):
+            if columna.button(texto, use_container_width=True):
+                pregunta = mensaje
 
 pregunta = st.chat_input("Escribe tu pregunta…") or pregunta
 if pregunta:
     st.session_state.mensajes.append({"rol": "user", "texto": pregunta, "fuentes": []})
-    with st.chat_message("user", avatar="🧑‍🎓"):
+    with st.chat_message("user", avatar=AVATAR_ESTUDIANTE):
         st.markdown(pregunta)
-    with st.chat_message("assistant", avatar="🤖"):
+    with st.chat_message("assistant", avatar=AVATAR_TUTOR):
         with st.spinner("Escribiendo…"):
             try:
                 respuesta, fuentes = preguntar(pregunta)
