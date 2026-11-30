@@ -11,6 +11,9 @@ Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)**
 | Agente | Máquina de estados de BAF (estados, eventos, transiciones) | `app/agente.py` · apartado 6 |
 | Generación de respuestas | `HybridRAG` de BAF + `LLMGoogle` (Gemini) | `app/agente.py` · apartado 6 |
 | Respaldo web | Búsqueda en Wikipedia cuando las diapositivas no tienen la respuesta | `app/agente.py` (`responder_con_web`) |
+| Memoria de la conversación | Recuerda las últimas 4 preguntas; corrige la ortografía y completa preguntas de seguimiento ("¿y sus ventajas?") | `app/agente.py` (`preparar_pregunta`, estado `aclarar`) |
+| Modo quiz | 3 preguntas de selección múltiple sobre un tema y corrección de las respuestas | `app/agente.py` (estados `quiz` y `corregir`) |
+| Texto en imágenes | OCR (tesseract) de las diapositivas con poco texto al generar `fragmentos.json` | `app/conocimiento.py` (`leer_texto_de_imagen`) |
 | Interfaz | Chat tipo mensajería (estudiante a la derecha, IA a la izquierda) | `app/web/` + `app/servidor_web.py` |
 | Evaluación | Recall@k, MRR, calibración de umbral, rúbrica manual | apartado 7 del notebook |
 
@@ -27,7 +30,7 @@ Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)**
     ├── app_streamlit.py     ← página de chat para Streamlit Community Cloud (publicación gratuita)
     ├── servidor_web.py      ← sirve la página de chat (web/) y la conecta con el agente (local o Docker)
     ├── web/                 ← página de chat (HTML, CSS y JavaScript)
-    ├── documentos/          ← AQUÍ VAN LOS PDF DE LAS DIAPOSITIVAS
+    ├── static/documentos/   ← AQUÍ VAN LOS PDF DE LAS DIAPOSITIVAS (las fuentes enlazan a ellos)
     ├── config.yaml          ← configuración de BAF
     ├── requirements.txt
     ├── Dockerfile           ← imagen Docker (alternativa de publicación)
@@ -72,7 +75,7 @@ Navegador ──(WebSocket /ws)──> servidor_web.py :7860 ──> agente BAF 
 ## 4. Parte B: correr el agente en tu computador
 
 ### 4.1 Copiar los PDF
-Copia los PDF de las diapositivas en `app/documentos/`. Nómbralos con número y tema (`01_Conceptos_Generales.pdf`, `02_Agentes_Inteligentes.pdf`…): el nombre es el **tema** que el chatbot muestra en las fuentes.
+Copia los PDF de las diapositivas en `app/static/documentos/`. Nómbralos con número y tema (`01_Conceptos_Generales.pdf`, `02_Agentes_Inteligentes.pdf`…): el nombre es el **tema** que el chatbot muestra en las fuentes.
 
 ### 4.2 Crear el entorno virtual e instalar
 
@@ -116,7 +119,7 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 | `MODELO_LLM` | `llama-3.3-70b-versatile` (Groq) o `gemini-3.8-flash` (Gemini) | Modelo. Si el proveedor lo retiró, el agente elige otro disponible y lo muestra en la consola |
 | `UMBRAL_SIMILITUD` | `0.30` | Similitud mínima para considerar que la pregunta es del temario (usa el valor calibrado en el notebook) |
 | `BUSQUEDA_WEB` | `si` | Si las diapositivas no tienen la respuesta, buscar en Wikipedia (`no` para desactivarlo) |
-| `CARPETA_DOCUMENTOS` | `app/documentos` | Carpeta de los PDF |
+| `CARPETA_DOCUMENTOS` | `app/static/documentos` | Carpeta de los PDF |
 | `PUERTO_WEB` | `7860` | Puerto de la página de chat |
 | `LLM_BASE_URL`, `LLM_API_KEY` | (vacías) | Usar otro proveedor compatible con OpenAI en lugar de Gemini. Ejemplo con Groq (gratis): `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY=<clave de Groq>`, `MODELO_LLM=llama-3.3-70b-versatile` |
 
@@ -148,7 +151,9 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 4. **Deploy**. La primera vez tarda de 5 a 10 minutos (instala las librerías y descarga el modelo de embeddings).
 5. El chatbot queda publicado en `https://<nombre-elegido>.streamlit.app`.
 
-> **Nota:** las apps gratuitas de Streamlit se duermen si nadie las visita en un tiempo. Al abrir el enlace aparece un botón para despertarla; tarda uno o dos minutos.
+> **Nota:** las apps gratuitas de Streamlit se duermen si nadie las visita en un tiempo. Al abrir el enlace aparece un botón para despertarla; tarda uno o dos minutos. Para evitarlo, el repositorio trae la tarea `.github/workflows/mantener_despierta.yml`, que visita la app cada 6 horas (pestaña **Actions** de GitHub; si usas otro nombre de app, cambia `URL_APP` en ese archivo).
+>
+> Las fuentes de cada respuesta enlazan al PDF abierto en la diapositiva: Streamlit sirve la carpeta `app/static/` (opción `enableStaticServing` de `.streamlit/config.toml`).
 
 > **Alternativa con Docker:** `app/Dockerfile` sirve para cualquier servicio que ejecute contenedores (por ejemplo, un Space de Hugging Face con plan PRO). En ese caso la página es `app/web/` servida por `servidor_web.py`.
 
@@ -156,7 +161,7 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 
 ## 6. Actualizar la base de conocimiento
 
-1. Agrega, cambia o quita PDF en `app/documentos/` y ejecuta `python conocimiento.py` dentro de `app/` para regenerar `documentos/fragmentos.json` (el texto ya extraído de los PDF, que el servidor usa para arrancar rápido y con poca memoria). Si se te olvida, el agente lee los PDF directamente al arrancar.
+1. Agrega, cambia o quita PDF en `app/static/documentos/` y ejecuta `python conocimiento.py` dentro de `app/` para regenerar `static/documentos/fragmentos.json` (el texto ya extraído de los PDF, que el servidor usa para arrancar rápido y con poca memoria). Si tienes instalados `tesseract` (con el idioma español) y `pdftoppm`, también lee el texto que está dentro de las imágenes de las diapositivas; si no, se omite ese paso. Si se te olvida, el agente lee los PDF directamente al arrancar.
 2. Reinicia el agente (o sube los PDF al repositorio de GitHub: Streamlit se actualiza solo). El índice se construye al arrancar, así que no hay que exportar nada.
 3. Opcional: vuelve a correr el notebook para recalibrar el umbral y actualizar las métricas.
 
@@ -167,7 +172,7 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 | Problema | Causa | Solución |
 |---|---|---|
 | `Tuve un problema consultando el modelo de lenguaje` | Clave inválida o límite gratuito de Gemini alcanzado | Revisa `GOOGLE_API_KEY`; espera un minuto; o usa una versión `flash-lite` |
-| `0 fragmentos de 0 temas` en la consola | No hay PDF en `app/documentos/` | Copia los PDF (paso 4.1) |
+| `0 fragmentos de 0 temas` en la consola | No hay PDF en `app/static/documentos/` | Copia los PDF (paso 4.1) |
 | Responde "No encontré ese tema" a preguntas válidas | Umbral alto o PDF escaneados (imágenes sin texto) | Baja `UMBRAL_SIMILITUD`; si los PDF son imágenes, pásalos por un OCR |
 | La página dice "desconectado · reintentando…" | El agente se está iniciando o se detuvo | Espera unos segundos; revisa la consola |
 | En Streamlit: la app no arranca | Falta el secreto o la versión de Python no es 3.13 | Revisa *Settings → Secrets* y *Manage app → logs* |

@@ -1,0 +1,42 @@
+# Mantiene despierta la app de Streamlit Community Cloud.
+# Streamlit duerme las apps gratuitas que pasan unas horas sin visitas; cuando eso pasa, el
+# primer visitante tiene que pulsar "Yes, get this app back up!" y esperar 1 o 2 minutos.
+# Esta tarea de GitHub Actions (gratis en repositorios públicos) abre la página cada 6 horas
+# con un navegador y, si está dormida, pulsa ese botón.
+name: Mantener despierta la app
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # Cada 6 horas
+  workflow_dispatch:          # También se puede ejecutar a mano desde la pestaña Actions
+
+jobs:
+  visitar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Instalar navegador
+        run: |
+          pip install playwright==1.48.0
+          python -m playwright install --with-deps chromium
+      - name: Visitar la app
+        env:
+          URL_APP: https://tutor-sic-unal.streamlit.app
+        run: |
+          python - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              navegador = p.chromium.launch()
+              pagina = navegador.new_page()
+              pagina.goto(os.environ["URL_APP"], timeout=120000)
+              pagina.wait_for_timeout(10000)
+              boton = pagina.get_by_role("button", name="get this app back up")
+              if boton.count():
+                  print("La app estaba dormida: se despierta")
+                  boton.first.click()
+                  pagina.wait_for_timeout(120000)
+              else:
+                  print("La app está despierta")
+              navegador.close()
+          PY

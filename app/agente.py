@@ -6,6 +6,8 @@ Máquina de estados del agente (apartado 6 del notebook):
     inicio ──> espera ──(saludo)──────> saludo ─────┐
                  ▲  ├──(despedida)────> despedida ──┤
                  │  ├──(ayuda/temas)──> ayuda ──────┤
+                 │  ├──(respuestas)───> corregir ───┤  (corrige el quiz anterior)
+                 │  ├──(hazme un quiz)> quiz ───────┤  (3 preguntas de selección múltiple)
                  │  ├──(no entendí...)─> aclarar ─────┤  (vuelve a explicar la respuesta anterior)
                  │  └──(cualquier otra)> responder ─┘  (RAG: busca en los PDF y redacta con el LLM;
                  │                                      si no está, respaldo web en Wikipedia)
@@ -48,7 +50,7 @@ NOMBRE_BOT = "Tutor SIC"
 #Se puede forzar con PROVEEDOR_LLM=gemini|groq. Si el modelo fue retirado, se elige otro solo (elegir_modelo).
 PROVEEDOR_LLM = os.environ.get("PROVEEDOR_LLM") or ("groq" if os.environ.get("GROQ_API_KEY") else "gemini")
 MODELO_LLM = os.environ.get("MODELO_LLM") or {"gemini": "gemini-3.8-flash", "groq": "llama-3.3-70b-versatile"}[PROVEEDOR_LLM]
-CARPETA_DOCUMENTOS = os.environ.get("CARPETA_DOCUMENTOS", os.path.join(CARPETA, "documentos"))
+CARPETA_DOCUMENTOS = os.environ.get("CARPETA_DOCUMENTOS", os.path.join(CARPETA, "static", "documentos"))
 UMBRAL_SIMILITUD = float(os.environ.get("UMBRAL_SIMILITUD", "0.30"))  #Se calibra en el apartado 7 del notebook
 TOP_K = 5                                                               #Fragmentos que recibe el LLM
 #Búsqueda web de respaldo (Wikipedia, gratis y sin clave): si la respuesta no está en las diapositivas
@@ -251,10 +253,11 @@ def responder_con_web(session, pregunta):
 #----------------------------------------------------------------------
 #4. CONDICIONES DE LAS TRANSICIONES (reglas SI-ENTONCES sobre el mensaje)
 #----------------------------------------------------------------------
-#Contexto de la conversación. La página de Streamlit abre una conexión nueva por pregunta, así que
-#envía la pregunta y la respuesta anteriores al inicio del mensaje, entre estas marcas:
-#   [contexto]{"pregunta": "...", "respuesta": "..."}[/contexto]mensaje del estudiante
+#Memoria de la conversación. La página de Streamlit abre una conexión nueva por pregunta, así que
+#envía las últimas preguntas y respuestas al inicio del mensaje, entre estas marcas:
+#   [contexto]{"historial": [{"pregunta": "...", "respuesta": "..."}, ...]}[/contexto]mensaje del estudiante
 #La página web propia (web/) mantiene la conexión abierta y el agente lo recuerda en la sesión.
+TURNOS_MEMORIA = 4   #Preguntas y respuestas anteriores que recuerda el tutor
 PATRON_CONTEXTO = re.compile(r"^\[contexto\](.*?)\[/contexto\]", re.S)
 
 
@@ -263,21 +266,29 @@ def mensaje(session):
     return PATRON_CONTEXTO.sub("", str(session.event.message), count=1).strip()
 
 
-def contexto_anterior(session):
-    """(pregunta, respuesta) anteriores: del bloque de contexto o de la sesión."""
+def historial(session):
+    """Últimas preguntas y respuestas [(pregunta, respuesta), ...], de la más vieja a la más reciente:
+    del bloque de contexto (Streamlit) o de la sesión (página web propia)."""
     m = PATRON_CONTEXTO.match(str(session.event.message))
     if m:
         try:
             datos = json.loads(m.group(1))
-            return datos.get("pregunta", ""), datos.get("respuesta", "")
-        except ValueError:
+            turnos = datos.get("historial") or ([datos] if datos.get("respuesta") else [])
+            return [(str(t.get("pregunta", "")), str(t.get("respuesta", ""))) for t in turnos][-TURNOS_MEMORIA:]
+        except (ValueError, AttributeError):
             pass
-    return session.get("ultima_pregunta", ""), session.get("ultima_respuesta", "")
+    return list(session.get("historial") or [])
+
+
+def contexto_anterior(session):
+    """(pregunta, respuesta) más recientes."""
+    turnos = historial(session)
+    return turnos[-1] if turnos else ("", "")
 
 
 def recordar(session, pregunta, respuesta):
-    session.set("ultima_pregunta", pregunta)
-    session.set("ultima_respuesta", respuesta)
+    turnos = historial(session) + [(pregunta, respuesta)]
+    session.set("historial", turnos[-TURNOS_MEMORIA:])
 
 
 def normalizar(texto):
@@ -330,6 +341,60 @@ def es_aclaracion(session: Session):
     return not nuevas
 
 
+PATRON_QUIZ = re.compile(
+    r"\b(quiz|quices|quizz|evaluame|ponme a prueba|examiname|examen de prueba|"
+    r"hazme (unas |una |algunas |\d+ |dos |tres |cuatro |cinco )?pregunta|preguntame (sobre|de|algo)|"
+    r"(quiero|me gustaria) (practicar|que me preguntes)|preguntas de (practica|repaso))")
+PATRON_RESPUESTA_QUIZ = re.compile(r"\b[1-5]\s*[\.\):=-]?\s*[abcd]\b|^[abcd]( *,? *[abcd]){1,4}$|"
+                                   r"\b(no se|no lo se|me rindo|dame las respuestas|cuales son las respuestas)\b")
+MARCA_QUIZ = "📝 **Quiz"
+PATRON_CLAVE = re.compile(r"<!--clave:(.*?)-->", re.S)
+
+
+def es_quiz(session: Session):
+    """El estudiante pide que el tutor le haga preguntas de práctica."""
+    return PATRON_QUIZ.search(normalizar(mensaje(session))) is not None
+
+
+def es_respuesta_quiz(session: Session):
+    """Mensaje con las respuestas al quiz que el tutor acaba de hacer (por ejemplo "1a, 2c, 3b")."""
+    _, respuesta_anterior = contexto_anterior(session)
+    return MARCA_QUIZ in respuesta_anterior[:80] and PATRON_RESPUESTA_QUIZ.search(normalizar(mensaje(session))) is not None
+
+
+#Vocabulario de las diapositivas: sirve para notar palabras mal escritas sin gastar una consulta al LLM
+VOCABULARIO = set().union(*RAICES_FRAGMENTOS) if RAICES_FRAGMENTOS else set()
+INSTRUCCION_REESCRIBIR = (
+    "Preparas la pregunta de un estudiante para buscarla en las diapositivas de Sistemas Inteligentes "
+    "Computacionales. 1) Corrige la ortografía (ej.: 'emveding' -> 'embedding', 'IA gentertiva' -> 'IA "
+    "generativa', 'vectorisacion' -> 'vectorización'). 2) Si la pregunta depende de la conversación anterior "
+    "(ej.: '¿y sus ventajas?', '¿cómo se aplica eso?'), reescríbela completa para que se entienda sola, "
+    "nombrando el tema. Si no depende, NO le agregues temas anteriores. No la respondas, no cambies su "
+    "intención y, si es un comentario y no una pregunta, déjalo igual. Responde SOLO con JSON: "
+    '{"pregunta": "..."}'
+)
+
+
+def preparar_pregunta(session, pregunta):
+    """Corrige la ortografía y completa las preguntas de seguimiento usando la memoria de la conversación.
+    Solo consulta al LLM si hay conversación anterior o palabras que no aparecen en las diapositivas."""
+    turnos = historial(session)
+    desconocidas = [r for r in _raices(pregunta) if r not in VOCABULARIO and r not in PALABRAS_GENERICAS]
+    if not turnos and not desconocidas:
+        return pregunta
+    conversacion = "\n".join(f"Estudiante: {p}\nTutor: {PATRON_CLAVE.sub('', r)[:300]}" for p, r in turnos[-3:])
+    try:
+        salida = gemini.predict(f"Conversación anterior:\n{conversacion or '(ninguna)'}\n\nPregunta nueva: {pregunta}",
+                                system_message=INSTRUCCION_REESCRIBIR)
+        nueva = str(json.loads(salida[salida.find("{"): salida.rfind("}") + 1]).get("pregunta", "")).strip()
+    except Exception as error:
+        logger.warning(f"[traza] no se pudo preparar la pregunta ({type(error).__name__})")
+        return pregunta
+    if nueva and nueva != pregunta:
+        logger.warning(f"[traza] pregunta preparada: {pregunta!r} -> {nueva!r}")
+    return nueva or pregunta
+
+
 #----------------------------------------------------------------------
 #5. ESTADOS Y SUS ACCIONES
 #----------------------------------------------------------------------
@@ -340,13 +405,16 @@ despedida_state = agente.new_state("despedida_state")
 ayuda_state = agente.new_state("ayuda_state")
 responder_state = agente.new_state("responder_state")
 aclarar_state = agente.new_state("aclarar_state")
+quiz_state = agente.new_state("quiz_state")
+corregir_state = agente.new_state("corregir_state")
 
 
 def texto_ayuda():
     lista = "\n".join(f"- {t}" for t in TEMAS) or "- (aún no hay documentos cargados)"
     return (f"Puedo ayudarte con los temas de las diapositivas de la materia:\n\n{lista}\n\n"
             "Pregúntame por un concepto (por ejemplo, *¿qué es un agente racional?*), "
-            "pídeme que compare dos ideas o que te explique algo con un ejemplo.")
+            "pídeme que compare dos ideas o que te explique algo con un ejemplo. "
+            "También puedo hacerte un quiz: escribe, por ejemplo, *hazme un quiz de redes neuronales*.")
 
 
 def inicio_body(session: Session):
@@ -383,6 +451,7 @@ INSTRUCCION_ACLARAR = (
 def aclarar_body(session: Session):
     """Aclara la respuesta anterior (memoria de corto plazo de la conversación)."""
     pregunta_anterior, respuesta_anterior = contexto_anterior(session)
+    respuesta_anterior = PATRON_CLAVE.sub("", respuesta_anterior)   #Si fue un quiz, no se revelan las respuestas
     pedido = mensaje(session)
     logger.warning(f"[traza] aclaración de la respuesta anterior | mensaje={pedido!r}")
     try:
@@ -397,10 +466,77 @@ def aclarar_body(session: Session):
     session.reply(texto)
 
 
+INSTRUCCION_QUIZ = (
+    f"Eres {NOMBRE_BOT}, tutor de Sistemas Inteligentes Computacionales. Crea un quiz de 3 preguntas de "
+    "selección múltiple (opciones a, b, c) en español, basado ÚNICAMENTE en los fragmentos de las diapositivas "
+    "que se te dan. Preguntas claras, de conceptos (no de números de diapositiva ni de autores), con una sola "
+    "opción correcta. Formato Markdown: cada pregunta numerada (1., 2., 3.) y sus opciones en líneas aparte "
+    "como 'a) ...'. NO muestres las respuestas en el quiz. En la ÚLTIMA línea escribe la clave así: "
+    "CLAVE: 1b, 2a, 3c | breve justificación de cada respuesta."
+)
+INSTRUCCION_CORREGIR = (
+    f"Eres {NOMBRE_BOT}, tutor de Sistemas Inteligentes Computacionales. Corrige las respuestas del estudiante "
+    "al quiz usando la clave y los fragmentos de las diapositivas. Para cada pregunta escribe ✅ o ❌, la "
+    "respuesta correcta y una explicación de una frase. Al final da el puntaje (ej.: 2/3) y una frase de ánimo. "
+    "Si el estudiante no sabe o pide las respuestas, explícalas todas. Español, Markdown, máximo 200 palabras."
+)
+
+
+def quiz_body(session: Session):
+    """Hace un quiz de 3 preguntas sobre el tema pedido (o el tema de la conversación) con las diapositivas."""
+    import random
+    pedido = mensaje(session)
+    tema = " ".join(r for r in conocimiento.tokenizar_bm25(PATRON_QUIZ.sub(" ", normalizar(pedido)))
+                    if r not in {"hazme", "haz", "unas", "una", "algunas", "pregunta", "preguntas", "sobre", "tema",
+                                 "quiero", "practicar", "porfa", "favor", "dos", "tres", "cuatro", "cinco"})
+    if not tema:   #Sin tema: el de la última pregunta o uno al azar
+        pregunta_anterior, _ = contexto_anterior(session)
+        tema = pregunta_anterior if pregunta_anterior and not pregunta_anterior.startswith("quiz") else random.choice(TEMAS)
+    docs = almacen.similarity_search(tema, k=6)
+    contexto = "\n\n".join(d.page_content for d in docs)
+    logger.warning(f"[traza] quiz | tema={tema!r}")
+    try:
+        texto = gemini.predict(f"Tema pedido: {tema}\n\nFragmentos de las diapositivas:\n{contexto}",
+                               system_message=INSTRUCCION_QUIZ)
+    except Exception as error:
+        logger.error(f"[LLM] {error}")
+        session.reply("Tuve un problema consultando el modelo de lenguaje. Espera unos segundos e inténtalo de nuevo.")
+        return
+    cuerpo, _, clave = texto.rpartition("CLAVE:")
+    if not cuerpo:   #El LLM no escribió la clave: se corrige solo con las diapositivas
+        cuerpo, clave = texto, ""
+    cuerpo = re.sub(r"[ \t]*\n\s*(?=[a-d]\))", "  \n", cuerpo.strip())   #Cada opción en su propia línea
+    tema_visible = docs[0].metadata.get("tema", tema) if docs else tema
+    respuesta = (f"<!--clave:{clave.strip()}-->{MARCA_QUIZ}: {tema_visible}**\n\n{cuerpo.strip()}\n\n"
+                 "Responde así: *1a, 2c, 3b* (o escribe *no sé* para ver las respuestas).")
+    recordar(session, f"quiz {tema}", respuesta)
+    session.reply(respuesta)
+
+
+def corregir_body(session: Session):
+    """Corrige las respuestas del estudiante al quiz anterior."""
+    _, quiz = contexto_anterior(session)
+    clave = PATRON_CLAVE.search(quiz)
+    preguntas = PATRON_CLAVE.sub("", quiz)
+    docs = almacen.similarity_search(preguntas[:600], k=4)
+    contexto = "\n\n".join(d.page_content for d in docs)
+    try:
+        texto = gemini.predict(f"Quiz:\n{preguntas}\n\nClave: {clave.group(1) if clave else '(no disponible)'}\n\n"
+                               f"Fragmentos de las diapositivas:\n{contexto}\n\n"
+                               f"Respuestas del estudiante: {mensaje(session)}", system_message=INSTRUCCION_CORREGIR)
+    except Exception as error:
+        logger.error(f"[LLM] {error}")
+        session.reply("Tuve un problema consultando el modelo de lenguaje. Espera unos segundos e inténtalo de nuevo.")
+        return
+    texto = texto.strip() + "\n\n¿Quieres otro quiz? Escribe *otro quiz* o *quiz de* y el tema."
+    recordar(session, "corrección del quiz", texto)
+    session.reply(texto)
+
+
 def responder_body(session: Session):
     """Percibe la pregunta, decide si está en el temario y responde con RAG.
     Si no está en las diapositivas, intenta con la búsqueda web (Wikipedia)."""
-    pregunta = mensaje(session)
+    pregunta = preparar_pregunta(session, mensaje(session))
     similitud = conocimiento.mejor_similitud(almacen, pregunta)
     por_palabras = palabras_en_temario(pregunta)
     logger.warning(f"[traza] similitud={similitud:.3f} | palabras_en_temario={por_palabras} | pregunta={pregunta!r}")
@@ -440,6 +576,8 @@ despedida_state.set_body(despedida_body)
 ayuda_state.set_body(ayuda_body)
 responder_state.set_body(responder_body)
 aclarar_state.set_body(aclarar_body)
+quiz_state.set_body(quiz_body)
+corregir_state.set_body(corregir_body)
 agente.set_global_fallback_body(fallback_body)
 
 #----------------------------------------------------------------------
@@ -449,10 +587,12 @@ for origen in (inicio_state, espera_state):
     origen.when_event(ReceiveTextEvent()).with_condition(es_saludo).go_to(saludo_state)
     origen.when_event(ReceiveTextEvent()).with_condition(es_despedida).go_to(despedida_state)
     origen.when_event(ReceiveTextEvent()).with_condition(es_ayuda).go_to(ayuda_state)
+    origen.when_event(ReceiveTextEvent()).with_condition(es_respuesta_quiz).go_to(corregir_state)
+    origen.when_event(ReceiveTextEvent()).with_condition(es_quiz).go_to(quiz_state)
     origen.when_event(ReceiveTextEvent()).with_condition(es_aclaracion).go_to(aclarar_state)
     origen.when_event(ReceiveTextEvent()).go_to(responder_state)
 
-for estado in (saludo_state, despedida_state, ayuda_state, responder_state, aclarar_state):
+for estado in (saludo_state, despedida_state, ayuda_state, responder_state, aclarar_state, quiz_state, corregir_state):
     estado.go_to(espera_state)   #Transición automática: vuelve a esperar la siguiente pregunta
 
 #----------------------------------------------------------------------

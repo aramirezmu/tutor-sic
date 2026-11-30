@@ -34,8 +34,33 @@ def nombre_tema(nombre_archivo):
     return re.sub(r"[_-]+", " ", base).strip() or base
 
 
-def cargar_pdfs(carpeta):
-    """Lee todos los PDF de la carpeta. Retorna una lista de Document (uno por página)."""
+MIN_CARACTERES_SIN_OCR = 150   #Diapositivas con menos texto suelen tenerlo dentro de imágenes
+
+
+def leer_texto_de_imagen(ruta_pdf, pagina):
+    """OCR (reconocimiento óptico de caracteres) de una diapositiva: lee el texto que está dentro de
+    imágenes, tablas o diagramas. Usa los programas pdftoppm (poppler) y tesseract con idioma español.
+    Si no están instalados, retorna "" (el OCR es opcional: solo se usa al generar fragmentos.json)."""
+    import shutil
+    import subprocess
+    import tempfile
+    if not (shutil.which("pdftoppm") and shutil.which("tesseract")):
+        return ""
+    with tempfile.TemporaryDirectory() as carpeta:
+        imagen = os.path.join(carpeta, "diapositiva")
+        subprocess.run(["pdftoppm", "-r", "150", "-gray", "-png", "-singlefile", "-f", str(pagina), "-l", str(pagina),
+                        ruta_pdf, imagen], check=True, capture_output=True)
+        salida = subprocess.run(["tesseract", imagen + ".png", "stdout", "-l", "spa+eng", "--psm", "3"],
+                                capture_output=True, text=True)
+    lineas = [l.strip() for l in salida.stdout.splitlines()]
+    #Se descartan líneas de ruido (símbolos sueltos) que deja el OCR al leer dibujos
+    texto = "\n".join(l for l in lineas if len(re.findall(r"[A-Za-zÁÉÍÓÚáéíóúÑñ]", l)) >= 4)
+    return re.sub(r"\blA\b", "IA", texto)   #Confusión típica del OCR: "lA" (ele) en lugar de "IA"
+
+
+def cargar_pdfs(carpeta, ocr=False):
+    """Lee todos los PDF de la carpeta. Retorna una lista de Document (uno por página).
+    Con ocr=True, a las diapositivas con poco texto se les agrega el texto leído de sus imágenes."""
     paginas = []
     for archivo in sorted(os.listdir(carpeta)):
         if archivo.lower().endswith(".pdf"):
@@ -45,6 +70,11 @@ def cargar_pdfs(carpeta):
                     "tema": nombre_tema(archivo),
                     "pagina": int(pagina.metadata.get("page", 0)) + 1,   #PyPDF numera desde 0
                 }
+                if ocr and len(limpiar_texto(pagina.page_content)) < MIN_CARACTERES_SIN_OCR:
+                    extra = leer_texto_de_imagen(os.path.join(carpeta, archivo), pagina.metadata["pagina"])
+                    if extra:
+                        pagina.page_content += "\n" + extra
+                        pagina.metadata["ocr"] = True
                 paginas.append(pagina)
     return paginas
 
@@ -146,9 +176,10 @@ def _huella_pdfs(carpeta):
 
 
 def guardar_fragmentos(carpeta):
-    """Lee los PDF una vez y guarda los fragmentos en documentos/fragmentos.json.
+    """Lee los PDF una vez (con OCR de las imágenes, si tesseract está instalado) y guarda los
+    fragmentos en static/documentos/fragmentos.json.
     Así el servidor no tiene que volver a leer los PDF al arrancar (ahorra tiempo y memoria)."""
-    fragmentos = fragmentar(preprocesar(cargar_pdfs(carpeta)))
+    fragmentos = fragmentar(preprocesar(cargar_pdfs(carpeta, ocr=True)))
     datos = {"pdfs": _huella_pdfs(carpeta),
              "fragmentos": [{"texto": f.page_content, "metadata": f.metadata} for f in fragmentos]}
     with open(os.path.join(carpeta, ARCHIVO_FRAGMENTOS), "w", encoding="utf-8") as archivo:
@@ -157,7 +188,7 @@ def guardar_fragmentos(carpeta):
 
 
 def cargar_fragmentos(carpeta):
-    """Usa documentos/fragmentos.json si corresponde a los PDF actuales; si no, lee los PDF."""
+    """Usa static/documentos/fragmentos.json si corresponde a los PDF actuales; si no, lee los PDF."""
     ruta = os.path.join(carpeta, ARCHIVO_FRAGMENTOS)
     if os.path.exists(ruta):
         with open(ruta, encoding="utf-8") as archivo:
@@ -194,6 +225,6 @@ def mejor_similitud(almacen, pregunta):
 
 
 if __name__ == "__main__":
-    #Regenera documentos/fragmentos.json después de agregar o cambiar PDF
-    carpeta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "documentos")
+    #Regenera static/documentos/fragmentos.json después de agregar o cambiar PDF
+    carpeta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "documentos")
     print(f"{len(guardar_fragmentos(carpeta))} fragmentos guardados en {ARCHIVO_FRAGMENTOS}")

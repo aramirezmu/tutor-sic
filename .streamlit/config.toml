@@ -3,6 +3,8 @@
 # No recargar módulos al cambiar archivos: evita cargar el agente (y el modelo) dos veces
 fileWatcherType = "none"
 runOnSave = false
+# Sirve la carpeta app/static/ (enlaces de las fuentes al PDF de cada diapositiva)
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false

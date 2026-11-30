@@ -31,6 +31,7 @@
     const burbuja = document.createElement("div");
     burbuja.className = "burbuja";
     const cuerpo = document.createElement("div");
+    contenido = String(contenido).replace(/<!--clave:[\s\S]*?-->/, ""); // Clave oculta del quiz
     if (markdown) cuerpo.innerHTML = md(contenido); else cuerpo.textContent = contenido;
     burbuja.appendChild(cuerpo);
     if (fuentes.length) burbuja.appendChild(crearFuentes(fuentes));
