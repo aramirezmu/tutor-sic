@@ -181,8 +181,13 @@ INSTRUCCION_FILTRO = (
     "cocina, geografía, farándula...). Las SIGLAS interprétalas SIEMPRE con su significado en inteligencia "
     "artificial o informática, aunque tengan otros significados (ej.: MCP = Model Context Protocol, "
     "RAG = Retrieval Augmented Generation, CNN = red neuronal convolucional); si tienen un significado "
-    "en IA o informática, la pregunta es relacionada. Responde SOLO con JSON, sin texto adicional: "
-    '{"relacionada": true o false, "consulta": "2 a 5 palabras para buscar en Wikipedia; si hay siglas, '
+    "en IA o informática, la pregunta es relacionada. Si el mensaje NO es una pregunta ni un pedido de "
+    "información, sino un comentario, una emoción o charla (ej.: 'me encantan estos temas', 'qué difícil', "
+    "'estoy cansado', 'eres genial', 'jaja'), marca comentario=true y escribe una respuesta corta (1 o 2 "
+    "frases), cálida y en español, que responda al comentario y anime a seguir aprendiendo, por ejemplo "
+    "sugiriendo un tema de la materia. Responde SOLO con JSON, sin texto adicional: "
+    '{"comentario": true o false, "respuesta_comentario": "solo si comentario es true", '
+    '"relacionada": true o false, "consulta": "2 a 5 palabras para buscar en Wikipedia; si hay siglas, '
     'escribe su nombre completo en el contexto de la inteligencia artificial (ej.: RAG -> Retrieval '
     'Augmented Generation)"}'
 )
@@ -214,6 +219,9 @@ def responder_con_web(session, pregunta):
         filtro = gemini.predict(pregunta, system_message=INSTRUCCION_FILTRO)
         filtro = json.loads(filtro[filtro.find("{"): filtro.rfind("}") + 1])
         logger.warning(f"[web] filtro={filtro}")
+        if filtro.get("comentario") and filtro.get("respuesta_comentario"):   #Charla: se le sigue la conversación
+            session.reply(str(filtro["respuesta_comentario"]).strip())
+            return True
         if not filtro.get("relacionada"):
             return False
         consulta = filtro.get("consulta") or pregunta
