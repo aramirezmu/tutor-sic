@@ -60,8 +60,9 @@ INSTRUCCION_LLM = (
     "Universidad Nacional de Colombia. Ayudas a estudiantes a estudiar. Responde SIEMPRE en español, "
     "con un tono cercano y claro. Usa ÚNICAMENTE la información del contexto (fragmentos de las "
     "diapositivas de la materia). Explica con tus palabras, usa viñetas o pasos cuando ayude y, si "
-    "sirve, da un ejemplo sencillo. Si el contexto NO contiene la respuesta, responde únicamente con "
-    f"la palabra {MARCA_SIN_INFO} y nada más. No inventes autores, fechas ni fórmulas que no estén en el "
+    "sirve, da un ejemplo sencillo. Si el contexto tiene información relacionada con la pregunta, aunque "
+    "sea parcial, responde con ella. Solo si el contexto NO tiene nada que ver con la pregunta, responde "
+    f"únicamente con la palabra {MARCA_SIN_INFO} y nada más. No inventes autores, fechas ni fórmulas que no estén en el "
     "contexto. Máximo 200 palabras. Usa formato Markdown."
 )
 
@@ -143,6 +144,24 @@ almacen, fragmentos = conocimiento.construir_base(CARPETA_DOCUMENTOS)
 rag = RAGTutor(agent=agente, vector_store=almacen, splitter=conocimiento.crear_divisor(),
                 llm_name=MODELO_LLM, llm_prompt=INSTRUCCION_LLM, k=TOP_K, bm25_docs=fragmentos)
 TEMAS = sorted({f.metadata["tema"] for f in fragmentos})
+
+
+def _raices(texto):
+    """Palabras normalizadas y recortadas a 6 letras ('genéticos' y 'genético' -> 'geneti')."""
+    return {t[:6] for t in conocimiento.tokenizar_bm25(texto)}
+
+
+RAICES_FRAGMENTOS = [_raices(f.page_content) for f in fragmentos]
+PALABRAS_GENERICAS = {"que", "explica", "explicame", "define", "definicion", "significa", "concepto",
+                      "funciona", "sirve", "para", "como", "cual", "cuales", "dame", "ejemplo", "ejemplos"}
+
+
+def palabras_en_temario(pregunta):
+    """Regla de palabras clave: la pregunta es del temario si TODAS sus palabras importantes
+    aparecen juntas en algún fragmento de las diapositivas (complementa a la similitud de embeddings,
+    que con preguntas muy cortas puede quedar por debajo del umbral)."""
+    raices = {r for r in _raices(pregunta) if r not in PALABRAS_GENERICAS}
+    return bool(raices) and any(raices <= f for f in RAICES_FRAGMENTOS)
 logger.info(f"[conocimiento] {len(fragmentos)} fragmentos de {len(TEMAS)} temas | LLM={PROVEEDOR_LLM}/{MODELO_LLM}")
 _CLAVE = llm_parametros.get("api_key") or os.environ.get("GOOGLE_API_KEY")
 logger.warning(f"[LLM] proveedor={PROVEEDOR_LLM} | modelo={MODELO_LLM} | clave={'cargada' if _CLAVE else 'FALTA'}"
@@ -156,15 +175,19 @@ INSTRUCCION_FILTRO = (
     "Eres el filtro de un tutor de la asignatura Sistemas Inteligentes Computacionales (inteligencia "
     "artificial, agentes, búsqueda, algoritmos genéticos, redes neuronales, sistemas expertos, lógica "
     "difusa, aprendizaje automático, IA generativa y LLM). Decide si la pregunta del estudiante está "
-    "relacionada con esos temas o con la informática en general. Responde SOLO con JSON: "
-    '{"relacionada": true o false, "consulta": "términos para buscar en Wikipedia; escribe completas '
-    'las siglas si las conoces"}'
+    "relacionada con esos temas o con la informática, la programación, las matemáticas o los datos. "
+    "En caso de duda, considérala relacionada. Solo es false si claramente no tiene que ver (deportes, "
+    "cocina, geografía, farándula...). Responde SOLO con JSON, sin texto adicional: "
+    '{"relacionada": true o false, "consulta": "2 a 5 palabras para buscar en Wikipedia; si hay siglas, '
+    'escribe su nombre completo en el contexto de la inteligencia artificial (ej.: RAG -> Retrieval '
+    'Augmented Generation)"}'
 )
 INSTRUCCION_WEB = (
     f"Eres {NOMBRE_BOT}, tutor de Sistemas Inteligentes Computacionales. La pregunta del estudiante no "
     "está en las diapositivas del curso, así que respondes con los resultados de Wikipedia que se te dan. "
-    "Responde SIEMPRE en español, claro y cercano, en máximo 150 palabras y en Markdown. Usa ÚNICAMENTE "
-    f"esos resultados. Si no responden la pregunta, escribe únicamente {MARCA_SIN_INFO}."
+    "Responde SIEMPRE en español, claro y cercano, en máximo 150 palabras y en Markdown. Usa la "
+    "información de esos resultados; si es parcial, responde con lo que haya. Solo si ningún resultado "
+    f"tiene que ver con la pregunta, escribe únicamente {MARCA_SIN_INFO}."
 )
 AGENTE_HTTP = {"User-Agent": "TutorSIC/1.0 (chatbot academico de estudio)"}
 
@@ -186,10 +209,14 @@ def responder_con_web(session, pregunta):
     try:
         filtro = gemini.predict(pregunta, system_message=INSTRUCCION_FILTRO)
         filtro = json.loads(filtro[filtro.find("{"): filtro.rfind("}") + 1])
+        logger.warning(f"[web] filtro={filtro}")
         if not filtro.get("relacionada"):
             return False
         consulta = filtro.get("consulta") or pregunta
         resultados = buscar_wikipedia(consulta, "es") + buscar_wikipedia(consulta, "en", n=2)
+        if len(resultados) < 2:   #Pocos resultados: también se busca con las palabras de la pregunta
+            resultados += buscar_wikipedia(" ".join(conocimiento.tokenizar_bm25(pregunta)) or pregunta, "es", n=2)
+        logger.warning(f"[web] consulta={consulta!r} | resultados={[r['titulo'] for r in resultados]}")
         if not resultados:
             return False
         contexto = "\n\n".join(f"[{r['titulo']}] {r['texto']}" for r in resultados)
@@ -199,6 +226,7 @@ def responder_con_web(session, pregunta):
         logger.error(f"[web] {type(error).__name__}: {error}")
         return False
     if MARCA_SIN_INFO in texto[:60]:
+        logger.warning("[web] los resultados de Wikipedia no responden la pregunta")
         return False
     enlaces = list(dict.fromkeys((r["titulo"], r["url"]) for r in resultados))[:3]   #Sin repetidos
     fuentes = "\n".join(f"- [{titulo}]({url})" for titulo, url in enlaces)
@@ -279,8 +307,9 @@ def responder_body(session: Session):
     Si no está en las diapositivas, intenta con la búsqueda web (Wikipedia)."""
     pregunta = session.event.message
     similitud = conocimiento.mejor_similitud(almacen, pregunta)
-    logger.info(f"[traza] similitud={similitud:.3f} | pregunta={pregunta!r}")
-    if similitud >= UMBRAL_SIMILITUD:   #Regla: solo se consulta el RAG si la pregunta se parece al temario
+    por_palabras = palabras_en_temario(pregunta)
+    logger.warning(f"[traza] similitud={similitud:.3f} | palabras_en_temario={por_palabras} | pregunta={pregunta!r}")
+    if similitud >= UMBRAL_SIMILITUD or por_palabras:   #Regla: solo se consulta el RAG si la pregunta es del temario
         try:
             respuesta: RAGMessage = session.run_rag(pregunta)
         except Exception as error:
@@ -297,7 +326,7 @@ def responder_body(session: Session):
             session.set("ultima_similitud", similitud)
             plataforma.reply_rag(session, respuesta)   #Envía la respuesta y los fragmentos usados (fuentes)
             return
-        logger.info("[traza] las diapositivas no tienen la respuesta")
+        logger.warning("[traza] el LLM indica que las diapositivas no tienen la respuesta")
     if BUSQUEDA_WEB and responder_con_web(session, pregunta):
         return
     session.reply("No encontré ese tema en las diapositivas de la materia, así que prefiero no "
