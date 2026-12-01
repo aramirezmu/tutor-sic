@@ -34,6 +34,14 @@ def nombre_tema(nombre_archivo):
     return re.sub(r"[_-]+", " ", base).strip() or base
 
 
+def numero_impreso(texto, pagina):
+    """Número que aparece impreso en la diapositiva (puede no coincidir con la página del PDF si se
+    quitaron diapositivas). Se busca una línea que sea solo un número cercano a la página; si no hay, None."""
+    candidatos = [int(m) for m in re.findall(r"(?m)^\s*(\d{1,3})(?:\s*\[\d+\])?\s*$", texto)]
+    cercanos = [n for n in candidatos if abs(n - pagina) <= 15]
+    return min(cercanos, key=lambda n: abs(n - pagina)) if cercanos else None
+
+
 MIN_CARACTERES_SIN_OCR = 150   #Diapositivas con menos texto suelen tenerlo dentro de imágenes
 
 
@@ -70,6 +78,9 @@ def cargar_pdfs(carpeta, ocr=False):
                     "tema": nombre_tema(archivo),
                     "pagina": int(pagina.metadata.get("page", 0)) + 1,   #PyPDF numera desde 0
                 }
+                numero = numero_impreso(pagina.page_content, pagina.metadata["pagina"])
+                if numero:
+                    pagina.metadata["numero"] = numero   #Número que se ve en la diapositiva
                 if ocr and len(limpiar_texto(pagina.page_content)) < MIN_CARACTERES_SIN_OCR:
                     extra = leer_texto_de_imagen(os.path.join(carpeta, archivo), pagina.metadata["pagina"])
                     if extra:

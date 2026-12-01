@@ -31,6 +31,7 @@ Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)**
     ├── servidor_web.py      ← sirve la página de chat (web/) y la conecta con el agente (local o Docker)
     ├── web/                 ← página de chat (HTML, CSS y JavaScript)
     ├── static/documentos/   ← AQUÍ VAN LOS PDF DE LAS DIAPOSITIVAS (las fuentes enlazan a ellos)
+    ├── static/pdf/          ← accesos directos sin tildes a esos PDF (los usan los enlaces de la página)
     ├── config.yaml          ← configuración de BAF
     ├── requirements.txt
     ├── Dockerfile           ← imagen Docker (alternativa de publicación)

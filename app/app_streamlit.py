@@ -13,6 +13,7 @@ import re
 import socket
 import threading
 import traceback
+import unicodedata
 import uuid
 from urllib.parse import quote
 
@@ -163,12 +164,24 @@ def encabezado():
 </div>""", unsafe_allow_html=True)
 
 
+def url_pdf(archivo):
+    """Dirección del PDF. Se usa la copia con nombre sin tildes de static/pdf/ (enlaces a static/documentos/),
+    porque Streamlit Cloud no encuentra las direcciones con tildes (404)."""
+    sin_tildes = unicodedata.normalize("NFKD", archivo).encode("ascii", "ignore").decode()
+    return f"app/static/pdf/{quote(sin_tildes)}"
+
+
 def enlace_diapositiva(metadata):
-    """Enlace al PDF de la materia abierto en la diapositiva (carpeta static/documentos/, ver config.toml)."""
-    texto = f"{metadata.get('tema', '')} · diapositiva {metadata.get('pagina', '')}"
+    """Enlace al PDF de la materia abierto en la página de la diapositiva.
+    'numero' es el número impreso en la diapositiva (si se detectó); si no, se indica la página del PDF."""
+    pagina = metadata.get("pagina", 1)
+    if metadata.get("numero"):
+        texto = f"{metadata.get('tema', '')} · diapositiva {metadata['numero']}"
+    else:
+        texto = f"{metadata.get('tema', '')} · página {pagina} del PDF"
     if not metadata.get("fuente"):
         return texto
-    return f"[{texto}](app/static/documentos/{quote(metadata['fuente'])}#page={metadata.get('pagina', 1)})"
+    return f"[{texto}]({url_pdf(metadata['fuente'])}#page={pagina})"
 
 
 def preguntar(texto):
@@ -252,7 +265,7 @@ with st.sidebar:
                 "- Practica con *hazme un quiz de* y el tema\n"
                 "- 🌐 marca las respuestas que vienen de la web")
     st.markdown("#### 📚 Temas del curso")
-    st.markdown("\n".join(f"- [{tema}](app/static/documentos/{quote(archivo)})" for tema, archivo in temas_pdf()))
+    st.markdown("\n".join(f"- [{tema}]({url_pdf(archivo)})" for tema, archivo in temas_pdf()))
     st.divider()
     st.caption(f"Hecho con BESSER Agentic Framework · [Código fuente]({URL_REPOSITORIO})")
 
