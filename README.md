@@ -1,6 +1,6 @@
 # Tutor SIC · Chatbot de estudio con BESSER Agentic Framework
 
-Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)** respondiendo preguntas con base en las **diapositivas de la materia**. Está construido con [BESSER Agentic Framework (BAF)](https://github.com/BESSER-PEARL/BESSER-Agentic-Framework) y usa **RAG** (*Retrieval Augmented Generation*): busca los fragmentos de las diapositivas que responden la pregunta y le pide a un LLM gratuito (Groq o Gemini) que redacte la respuesta usando solo esa información. Si la respuesta no está en las diapositivas y la pregunta es del área (IA, computación), la busca en **Wikipedia** y avisa que viene de internet, con los enlaces.
+Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)** respondiendo preguntas con base en las **diapositivas de la materia**. Está construido con [BESSER Agentic Framework (BAF)](https://github.com/BESSER-PEARL/BESSER-Agentic-Framework) y usa **RAG** (*Retrieval Augmented Generation*): busca los fragmentos de las diapositivas que responden la pregunta y le pide a un LLM gratuito (**Groq**, con Gemini como alternativa) que redacte la respuesta usando solo esa información. Si la respuesta no está en las diapositivas y la pregunta es del área (IA, computación), la busca en **Wikipedia** y avisa que viene de internet, con los enlaces.
 
 **Chatbot publicado:** https://tutor-sic-unal.streamlit.app
 
@@ -9,7 +9,7 @@ Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)**
 | Lectura y limpieza de los PDF | PLN | `app/conocimiento.py` · apartados 3 y 4 del notebook |
 | Representación del conocimiento | Embeddings multilingües + BM25 (recuperación híbrida) | `app/conocimiento.py` · apartado 5 |
 | Agente | Máquina de estados de BAF (estados, eventos, transiciones) | `app/agente.py` · apartado 6 |
-| Generación de respuestas | `HybridRAG` de BAF + `LLMGoogle` (Gemini) | `app/agente.py` · apartado 6 |
+| Generación de respuestas | `HybridRAG` de BAF + LLM de Groq (`openai/gpt-oss-120b`, gratis) a través del conector `LLMGoogle` de BAF, compatible con OpenAI | `app/agente.py` · apartado 6 |
 | Respaldo web | Búsqueda en Wikipedia cuando las diapositivas no tienen la respuesta | `app/agente.py` (`responder_con_web`) |
 | Memoria de la conversación | Recuerda las últimas 4 preguntas; corrige la ortografía y completa preguntas de seguimiento ("¿y sus ventajas?") | `app/agente.py` (`preparar_pregunta`, estado `aclarar`) |
 | Modo quiz | 3 preguntas de selección múltiple sobre un tema y corrección de las respuestas | `app/agente.py` (estados `quiz` y `corregir`) |
@@ -41,7 +41,7 @@ Chatbot que ayuda a estudiar **Sistemas Inteligentes Computacionales (4200917)**
 **Flujo:** el notebook explica, prueba y evalúa cada componente (y calibra el umbral). La carpeta `app/` contiene el mismo agente listo para publicarse.
 
 ```
-Navegador ──(WebSocket /ws)──> servidor_web.py :7860 ──> agente BAF :8765 ──> RAG híbrido (Chroma + BM25) ──> LLM (Groq o Gemini)
+Navegador ──(WebSocket /ws)──> servidor_web.py :7860 ──> agente BAF :8765 ──> RAG híbrido (Chroma + BM25) ──> LLM (Groq)
                                                                           └─ si no está en las diapositivas ──> Wikipedia
 ```
 
@@ -49,24 +49,26 @@ Navegador ──(WebSocket /ws)──> servidor_web.py :7860 ──> agente BAF 
 
 | Para | Necesitas |
 |---|---|
-| Clave del LLM (gratis) | Cuenta de Google y una clave de [Google AI Studio](https://aistudio.google.com/apikey) |
+| Clave del LLM (gratis) | Una cuenta y una clave de [Groq](https://console.groq.com/keys) (no pide tarjeta) |
 | Notebook | Google Colab (no necesita GPU) |
 | Agente en tu computador | Python 3.13 (recomendado) o 3.12, ~1,5 GB de disco, internet |
 | Sitio público | Cuentas gratuitas en [GitHub](https://github.com) y [Streamlit Community Cloud](https://share.streamlit.io) |
 
-> **Límites del plan gratuito de Gemini:** unas 10 solicitudes por minuto y unas 250 al día con `gemini-3.8-flash` (Google los cambia de vez en cuando). Para una demo de clase es suficiente. Si se quedan cortos, cambia `MODELO_LLM` a la versión `flash-lite` más reciente que aparezca en Google AI Studio, que permite más solicitudes.
+> **Límites del plan gratuito de Groq:** limita las solicitudes y los tokens por minuto y por día (los valores cambian; se ven en console.groq.com). Para una demo de clase es suficiente; si se alcanza el límite, el tutor pide esperar un minuto.
+>
+> **¿Por qué Groq y no Gemini?** El proyecto empezó con Gemini (Google AI Studio), pero su cuota diaria gratuita se agotó durante la evaluación. El código sigue aceptando Gemini como alternativa (clave `GOOGLE_API_KEY`).
 
 ---
 
 ## 3. Parte A: notebook en Google Colab
 
 1. Abre [colab.research.google.com](https://colab.research.google.com) → **Archivo → Subir notebook** → `ChatbotSIC.ipynb`.
-2. Panel 🔑 **Secretos** (barra izquierda) → **Agregar secreto** → nombre `GOOGLE_API_KEY`, valor: tu clave de Gemini → activa *Acceso del notebook*.
+2. Panel 🔑 **Secretos** (barra izquierda) → **Agregar secreto** → nombre `GROQ_API_KEY`, valor: tu clave de Groq → activa *Acceso del notebook*. En la celda de configuración debe quedar `PROVEEDOR_LLM = "groq"`.
 3. **Entorno de ejecución → Ejecutar todas**. En el apartado 3 se te pedirá subir los PDF de las diapositivas.
 4. El apartado 8 queda esperando preguntas: escribe y presiona Enter; escribe `salir` para continuar.
 5. El apartado 9 descarga `preguntas_prueba.csv`, `evaluacion_manual.csv` y `config_calibrada.json`. Anota el **umbral calibrado**: lo usarás en el despliegue.
 
-> **Si Gemini se queda sin cuota** (mensaje `Se agotó la cuota gratuita`): crea una clave gratis en [console.groq.com/keys](https://console.groq.com/keys), guárdala en los Secretos de Colab como `GROQ_API_KEY` y en la celda de configuración cambia `PROVEEDOR_LLM = "groq"`. En el sitio publicado basta con crear el secreto `GROQ_API_KEY` (sección 5).
+> **Alternativa con Gemini:** guarda una clave de [Google AI Studio](https://aistudio.google.com/apikey) como `GOOGLE_API_KEY` y cambia `PROVEEDOR_LLM = "gemini"`. Su cuota diaria gratuita es pequeña y puede no alcanzar para la evaluación completa.
 
 **Tiempo aproximado:** 3 a 5 minutos (la primera vez descarga el modelo de embeddings, ~250 MB).
 
@@ -115,13 +117,13 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 
 | Variable | Por defecto | Efecto |
 |---|---|---|
-| `GROQ_API_KEY` o `GOOGLE_API_KEY` | (una de las dos) | Clave de Groq o de Gemini. Si existe la de Groq, se usa Groq |
-| `MODELO_LLM` | `llama-3.3-70b-versatile` (Groq) o `gemini-3.8-flash` (Gemini) | Modelo. Si el proveedor lo retiró, el agente elige otro disponible y lo muestra en la consola |
+| `GROQ_API_KEY` | (obligatoria) | Clave de Groq. Alternativa: `GOOGLE_API_KEY` para usar Gemini |
+| `MODELO_LLM` | `llama-3.3-70b-versatile` | Modelo de Groq. Si Groq lo retiró, el agente elige otro disponible y lo muestra en la consola (en la app publicada eligió `openai/gpt-oss-120b`) |
 | `UMBRAL_SIMILITUD` | `0.30` | Similitud mínima para considerar que la pregunta es del temario (usa el valor calibrado en el notebook) |
 | `BUSQUEDA_WEB` | `si` | Si las diapositivas no tienen la respuesta, buscar en Wikipedia (`no` para desactivarlo) |
 | `CARPETA_DOCUMENTOS` | `app/static/documentos` | Carpeta de los PDF |
 | `PUERTO_WEB` | `7860` | Puerto de la página de chat |
-| `LLM_BASE_URL`, `LLM_API_KEY` | (vacías) | Usar otro proveedor compatible con OpenAI en lugar de Gemini. Ejemplo con Groq (gratis): `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY=<clave de Groq>`, `MODELO_LLM=llama-3.3-70b-versatile` |
+| `LLM_BASE_URL`, `LLM_API_KEY` | (vacías) | Usar cualquier otro proveedor compatible con OpenAI, por ejemplo un modelo local con Ollama (`LLM_BASE_URL=http://localhost:11434/v1`) para funcionar sin internet |
 
 ---
 
@@ -171,9 +173,9 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 
 | Problema | Causa | Solución |
 |---|---|---|
-| `Tuve un problema consultando el modelo de lenguaje` | Clave inválida o límite gratuito de Gemini alcanzado | Revisa `GOOGLE_API_KEY`; espera un minuto; o usa una versión `flash-lite` |
+| `Tuve un problema consultando el modelo de lenguaje` o `Hay muchas consultas` | Clave inválida o límite gratuito de Groq alcanzado | Revisa `GROQ_API_KEY` (en la consola debe decir `clave=cargada`); espera un minuto |
 | `0 fragmentos de 0 temas` en la consola | No hay PDF en `app/static/documentos/` | Copia los PDF (paso 4.1) |
-| Responde "No encontré ese tema" a preguntas válidas | Umbral alto o PDF escaneados (imágenes sin texto) | Baja `UMBRAL_SIMILITUD`; si los PDF son imágenes, pásalos por un OCR |
+| Responde "No encontré ese tema" a preguntas válidas | Umbral alto o PDF escaneados (imágenes sin texto) | Baja `UMBRAL_SIMILITUD`; si los PDF son imágenes, instala tesseract y regenera `fragmentos.json` (sección 6) |
 | La página dice "desconectado · reintentando…" | El agente se está iniciando o se detuvo | Espera unos segundos; revisa la consola |
 | En Streamlit: la app no arranca | Falta el secreto o la versión de Python no es 3.13 | Revisa *Settings → Secrets* y *Manage app → logs* |
 | `Address already in use` (puerto 7860 u 8765) | Hay otra instancia corriendo | Ciérrala o cambia `PUERTO_WEB` y el puerto de `config.yaml` |
@@ -185,6 +187,6 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 
 - **BESSER Agentic Framework**: [github.com/BESSER-PEARL/BESSER-Agentic-Framework](https://github.com/BESSER-PEARL/BESSER-Agentic-Framework)
 - **Embeddings**: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (Apache 2.0), vía FastEmbed
-- **LLM**: Google Gemini (plan gratuito de Google AI Studio)
+- **LLM**: [Groq](https://groq.com) (plan gratuito), modelo `openai/gpt-oss-120b`; Google Gemini como alternativa
 - **Interfaz**: [marked](https://github.com/markedjs/marked) (MIT) y [DOMPurify](https://github.com/cure53/DOMPurify) (Apache 2.0 / MPL 2.0)
 - **Referencia metodológica**: notebook *Modelo de detección de correos phishing mediante aprendizaje automático y PLN*

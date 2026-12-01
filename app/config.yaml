@@ -1,5 +1,5 @@
 # Configuración de BESSER Agentic Framework
-# La clave de Gemini NO va aquí: se lee de la variable de entorno GOOGLE_API_KEY.
+# La clave del LLM NO va aquí: se lee de la variable de entorno GROQ_API_KEY (o GOOGLE_API_KEY para Gemini).
 nlp:
   language: es
 platforms:
