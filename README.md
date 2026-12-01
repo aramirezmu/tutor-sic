@@ -189,4 +189,3 @@ Abre **http://localhost:7860**. En la consola verás la traza de cada pregunta (
 - **Embeddings**: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (Apache 2.0), vía FastEmbed
 - **LLM**: [Groq](https://groq.com) (plan gratuito), modelo `openai/gpt-oss-120b`; Google Gemini como alternativa
 - **Interfaz**: [marked](https://github.com/markedjs/marked) (MIT) y [DOMPurify](https://github.com/cure53/DOMPurify) (Apache 2.0 / MPL 2.0)
-- **Referencia metodológica**: notebook *Modelo de detección de correos phishing mediante aprendizaje automático y PLN*
