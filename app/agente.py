@@ -310,8 +310,17 @@ def es_despedida(session: Session):
     return _corto_y_empieza(session, r"^(adios|chao|hasta luego|nos vemos|gracias|muchas gracias|bye)\b")
 
 
+PATRON_PIDE_TEMAS = re.compile(                                          #"¿cuáles temas sabes?", "¿qué temas hay?"...
+    r"\b(temas|temario|contenidos)\b.*\b(sabes|conoces|manejas|dominas|tienes|hay|cubres|ves|vemos|ensenas|"
+    r"explicas|puedes)\b|\b(sabes|conoces|manejas|dominas|tienes|cubres|ensenas)\b.*\b(temas|temario)\b|"
+    r"\b(lista|listado|todos los)\b.*\btemas\b")
+
+
 def es_ayuda(session: Session):
-    return _corto_y_empieza(session, r"^(ayuda|temas|menu|que sabes|que puedes hacer|help)\b")
+    if _corto_y_empieza(session, r"^(ayuda|temas|menu|que sabes|que puedes hacer|help)\b"):
+        return True
+    texto = normalizar(mensaje(session))
+    return len(texto.split()) <= 12 and PATRON_PIDE_TEMAS.search(texto) is not None
 
 
 PATRON_ACLARACION = re.compile(
